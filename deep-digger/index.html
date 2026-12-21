@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Important on phones: no zooming, the page fills the screen -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Deep Digger</title>
+  <!-- Empty icon: avoids the "favicon.ico not found" error in the console -->
+  <link rel="icon" href="data:,">
+
+  <style>
+    /* Fonts are part of the project (assets/fonts) – the game needs no internet for them.
+       "Lilita One" (titles, buttons) and "Fredoka" (normal text), both SIL Open Font License. */
+    @font-face { font-family: 'Fredoka'; font-weight: 400; font-display: swap; src: url('assets/fonts/fredoka-400.ttf') format('truetype'); }
+    @font-face { font-family: 'Fredoka'; font-weight: 600; font-display: swap; src: url('assets/fonts/fredoka-600.ttf') format('truetype'); }
+    @font-face { font-family: 'Fredoka'; font-weight: 700; font-display: swap; src: url('assets/fonts/fredoka-700.ttf') format('truetype'); }
+    @font-face { font-family: 'Lilita One'; font-weight: 400; font-display: swap; src: url('assets/fonts/lilita-one-400.ttf') format('truetype'); }
+
+    /* Page without margin and scrollbars, dark background */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a120d;
+      /* Stops the browser from scrolling, zooming or "bouncing" while tapping */
+      touch-action: none;
+      overscroll-behavior: none;
+      /* No menu/magnifier on long press (iPhone) */
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* No blue focus border around the game (CrazyGames requirement) */
+    canvas { outline: none; }
+    #game {
+      width: 100%;
+      height: 100%;
+      /* Leave room for the camera notch and rounded corners on phones */
+      box-sizing: border-box;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+  </style>
+</head>
+<body>
+  <!-- Phaser draws the game into this element -->
+  <div id="game"></div>
+
+  <!-- CrazyGames SDK (ads, storage) – must load before the game code.
+       If it is missing (e.g. no internet), the game still runs. -->
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+
+  <!-- Phaser 3.90.0 is part of the project (vendor/) – no internet needed, no third-party site -->
+  <script src="vendor/phaser.min.js"></script>
+
+  <!-- Our own code as ES modules (about 60 files). If ONE of them fails to load (e.g. a server
+       hiccup, HTTP 503), the browser remembers the failure until the page is reloaded and the
+       game would stay black. So: reload a few times, then show a message instead of a black screen. -->
+  <script>
+    (function () {
+      var KEY = 'deepDiggerLoadTries';
+      function read() {
+        try { return Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { return Number(String(window.name).split(KEY + '=')[1]) || 0; }
+      }
+      function write(n) {
+        try { sessionStorage.setItem(KEY, n); } catch (e) { window.name = KEY + '=' + n; }
+      }
+      import('./src/main.js').then(function () { write(0); }, function (error) {
+        console.error('[DeepDigger] Loading failed:', error);
+        var tries = read();
+        if (tries < 4) {
+          write(tries + 1);
+          setTimeout(function () { location.reload(); }, 1000 * (tries + 1));
+          return;
+        }
+        write(0);
+        document.getElementById('game').innerHTML =
+          '<div style="color:#fff;font:600 22px sans-serif;text-align:center;padding-top:30vh">' +
+          'Deep Digger could not load.<br><br>' +
+          '<button style="font:inherit;padding:10px 24px" onclick="location.reload()">Try again</button></div>';
+      });
+    })();
+  </script>
+</body>
+</html>

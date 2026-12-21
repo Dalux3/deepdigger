@@ -1,0 +1,118 @@
+# Deep Digger
+
+Ein Idle-Mining-Spiel für den Browser: Tippe auf den Fels, kaufe Helfer, grabe dich
+durch 24 Schichten bis zum Kern – und weiter in neue Welten.
+Gebaut mit **Phaser 3.90** und reinem JavaScript (ES-Module), **ohne Build-Schritt**.
+Fels, Minenschacht und Trümmer sind Low-Poly-Modelle (**three.js**). Schacht und Trümmer
+werden einmal in ein Bild gerechnet; nur der Fels wird laufend neu gerechnet, weil er sich
+dreht, beim Schichtwechsel zerbricht und der neue aus dem Schacht heranfliegt.
+
+---
+
+## Spiel starten (zum Testen auf dem eigenen PC)
+
+1. Den Ordner `deep-digger` in **VS Code** öffnen.
+2. Die Erweiterung **Live Server** installieren (falls noch nicht vorhanden).
+3. Rechtsklick auf `index.html` → **„Open with Live Server“**.
+
+Wichtig: Die Datei nicht per Doppelklick öffnen – ES-Module funktionieren nur über
+einen (lokalen) Server.
+
+**Tipp nach Änderungen:** Mit **Strg + F5** neu laden. Sonst zeigt der Browser manchmal
+noch alte Dateien aus dem Zwischenspeicher.
+
+### Auf dem Handy testen
+PC und Handy im gleichen WLAN, dann auf dem Handy die Adresse öffnen, die Live Server
+anzeigt – mit der IP des PCs statt `127.0.0.1` (z.B. `http://192.168.1.20:5500`).
+
+---
+
+## Als ZIP für CrazyGames exportieren
+
+1. In `src/config/balance.js` prüfen: `export const DEBUG = false;`
+2. Im Ordner `deep-digger` in PowerShell ausführen:
+   ```powershell
+   .\make-zip.ps1
+   ```
+   (Falls Windows das Skript blockiert: `powershell -ExecutionPolicy Bypass -File .\make-zip.ps1`)
+3. Ergebnis: `dist\deep-digger-JJJJ-MM-TT.zip` – darin liegt `index.html` ganz oben,
+   dazu `src/`, `assets/` und `vendor/`. Diese ZIP-Datei bei CrazyGames hochladen.
+
+Das Spiel braucht keinen eigenen Server und kein Internet für Phaser oder Schriften
+(beides liegt im Projekt). Nur das CrazyGames-SDK wird aus dem Internet geladen.
+
+### Vor der Veröffentlichung auf CrazyGames
+- **CrazyGames-SDK ist eingebaut** (`src/systems/PlatformSDK.js`, Script in `index.html`):
+  Belohnungsvideos, Werbung beim Weltwechsel, gameplayStart/Stop, happytime, Ton aus
+  während Werbung und wenn CrazyGames den Ton abschaltet. Auf localhost zeigt das SDK
+  Test-Werbung. Belohnung gibt es nur, wenn das Video zu Ende geschaut wurde.
+- **Speichern** läuft über das CrazyGames-Datenmodul (Cloud für eingeloggte Spieler).
+  Beim Hochladen im Submission-Formular die Option **„Progress Save“** auswählen –
+  sonst ist das Datenmodul abgeschaltet.
+- **Glücksspiel-Regeln:** Die „Lucky Slots“ nutzen nur Gratis-Drehs (nie Münzen oder echtes
+  Geld). Trotzdem die Richtlinien der Plattform dazu lesen.
+
+---
+
+## Was im Spiel steckt
+
+| Bereich | Kurz |
+|---|---|
+| Graben | Tippen, Combo, FEVER (alle 60 Combo-Tipps 8 Sek. ×3 Münzen), Krit (über 100 % = stärkere Krits), goldene Felsen, Schatzkisten |
+| Tägliche Belohnung | 7-Tage-Serie (Münzen, Drehs, Shards), Tag verpasst = zurück auf Tag 1, ×2 per Video |
+| Shop | Spitzhacke, 8 Helfer, Lucky Clover, Crit Charm; alle 25 Stufen ×2 |
+| Spitzhacken | 9 Köpfe, 6 Holzgriffe mit je einer Fähigkeit; Stufen durch Benutzen oder „Train“ |
+| Rune Forge | XP-Stufen + Arcane Shards → Runentisch, Tomes (aufrüstbar), Amboss (anwenden, verschmelzen, verkaufen) |
+| Welten | 5 Welten à 24 Schichten; am Kern Weltwechsel für Antimaterie |
+| Antimaterie-Baum | 69 Knoten auf einer Karte zum Ziehen und Zoomen, außen teurer und stärker, mit viel Spielzeit alles kaufbar; nur **nicht** ausgegebene Antimaterie gibt den passiven Bonus; Zurücksetzen 1× pro Welt |
+| Lucky Slots | Gratis-Drehs (alle 3 Min., aus Kisten), Einsatz ×1/×2/×3/×5, wechselt automatisch passend zu den Drehs |
+| Offline | Helfer graben weiter (80 %, max. 8 Std., im Baum mehr), auch wenn der Browser das Spiel einfriert |
+| Grafik | 3D-Minenschacht, 3D-Fels (ohne WebGL: 2D gezeichnet), mystischer Baum mit Nebel; am PC zusätzlich Explosionen, Trümmer und Kamerawackeln (schwache Geräte und Hochformat: ohne). Ruckelt es (unter 45 Bildern/s), werden die Effekte und die Render-Grösse automatisch reduziert |
+| Sonstiges | Statistik, Anleitung (?), Einstellungen (Ton, Musik, Blitze), Hoch- und Querformat |
+
+**Belohnungsvideos** (alle freiwillig, mit Wartezeit): 2× Münzen, Offline-Gewinn verdoppeln, Tagesbelohnung ×2,
++3 Drehs, +Shards in der Forge, Kiste ×3, Slot-Gewinn verdoppeln, Kopf & Griff gratis +1.
+Dazu eine Werbung beim Weltwechsel.
+
+---
+
+## Wo man was ändert
+
+| Was | Datei |
+|---|---|
+| **Alle Zahlen** (Preise, Leben, Chancen, Belohnungen, Wartezeiten) | `src/config/balance.js` |
+| Alle Texte (Englisch) | `src/config/texts.js` |
+| Welten, Schichten, Farben | `src/config/worlds.js` |
+| Antimaterie-Baum (Knoten, Preise, Boni) | `src/config/tree.js` |
+| 3D-Modelle (Fels, Schacht, Trümmer) | `src/art/models3d.js` |
+| Grafik des Antimaterie-Baums | `src/art/treeArt.js` |
+| Automatische Grafik-Stufen bei Ruckeln | `src/ui/quality.js` |
+| Grafiken (alles per Code gezeichnet) | `src/art/textures.js` |
+| Eigene Bilder statt Code-Grafiken | Bild in `assets/` legen und Namen in `assets/manifest.json` eintragen |
+| Musik / Sounds | `src/systems/Music.js`, `src/systems/AudioManager.js` |
+| Werbung / Plattform | `src/systems/PlatformSDK.js` |
+
+**Test** für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`
+
+**Debug-Modus** (`DEBUG = true` in `balance.js`): Taste **D** = viele Münzen, **L** = nächste
+Schicht, **C** = Schatzkiste. Vor dem Veröffentlichen wieder auf `false` stellen.
+
+---
+
+## Ordner
+
+```
+deep-digger/
+├── index.html          Startseite
+├── make-zip.ps1        ZIP für CrazyGames bauen
+├── vendor/             Phaser 3.90.0, three.js 0.186.1 (MIT-Lizenz)
+├── assets/             Schriften (SIL Open Font License) + manifest.json für eigene Bilder
+└── src/
+    ├── main.js         Startpunkt
+    ├── config/         Zahlen, Texte, Welten
+    ├── art/            Farben und gezeichnete Grafiken
+    ├── systems/        Spiel-Logik: Wirtschaft, Forge, Speichern, Ton, SDK
+    ├── scenes/         Menü, Spiel, Anzeigen, Forge, Spitzhacken, Slots, Baum, Einstellungen
+    ├── objects/        Fels, Minenschacht, Schatzkiste, Antimaterie-Kristall
+    └── ui/             Knöpfe, Fenster, Effekte, Anleitung …
+```

@@ -1,0 +1,7 @@
+# Upload packages, backups and local tool settings are not part of the source
+deep-digger/dist/
+backups/
+deep-digger.zip
+deep-digger/deep-digger/
+*deep-digger.claude/
+.claude/

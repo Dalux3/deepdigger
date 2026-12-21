@@ -1,0 +1,14 @@
+Update:
+Bei der Slot Maschine ein x5 machen. Ausserdem es sollte automatisch wechseln -> wenn ich 6 Free spins habe, dann geht es automatisch zu x5, wenn ich 3 habe, dann automatisch zu 2 -> So ist es viel angenehmer und muss nicht manuell wechseln
+close buttons müssen rot sein.
+Wenn man eine Kiste öffnet, kommt ein popup, der die Kobombos zerstört -> sollte unten rechts sein
+Buttons funktionieren nicht immer. z.b. Pickaxes Menue kann man nicht oft schliessen -> fixe alle Buttons, dass alles reibungslos funktioniert
+die Weltfern sind zu einfach wegen den neuen upgrades -> in 3 min habe ich 15 layers von der letzten Welt durch gemined. -> mach den anfang ein bisschen schwieriger. 
+Ich will ein grosses neues update. -> wie im cookie clicker einen Baum, wo man mit antimater alles upgraden kann. -> Werde kreativ und mach es komplex. man muss sich Gedanken machen, damit es sich sich loht. Dafür muss man die neuen Welter aber schwerer machen, damit es gebalenced ist.
+Clicks laggen -> clicks kommen nicht immer an, wenn ich schnell klicke
+Mehr Animationen bei Desktop version -> explsoionen, bei zerstörten Layer, … -> werde Kreativ und füge coole Animationen effekte hinzu
+Hintergrund sieht scheisse aus -> es sollte einen 3d Effekt haben und wirklich cool aussehen -> werde kreativ, füge einen Mienenschaft hinzu, aber halte es professionell 
+mir ist aufgefallen, dass due welten viel zu schwach sind -> ich bin bei der letzten welt, aber ich werde wahrscheinlich die Welt abschliessen, bevor ich Galaxy grinder kaufen kann -> Mach die Welten deutlich stärker, aber man soll auch gegen ende mehr Geld bekommen, damit man bessere Item kaufen kann sowohl auch mehr schaden anrichten kann. Dabei musst du beachten, dass alles gebalanced wird -> Shards, lvl müssen dann auch höher sein. Die Welten sollen nicht zu schwirig sein. und so weiter
+Rundungsfehler: Ich habe 1.7B Gold kann aber nicht etwas, was 1.7B kostet kaufen, weil ich zu wenig Geld habe -> Falsch angezeigt
+passiv bring zu wenig -> mach bessere Passiv einkommen
+low poly three.js  3d modell kmit cartoon kanten um style zu matchen
