@@ -82,7 +82,7 @@ export class Tutorial {
   advance() {
     const step = economy.tutorialStep;
     if (step === 0 && economy.blocksDestroyed > 0) economy.tutorialStep = 1;
-    if (step === 1 && (economy.levels.pickaxe > 0 || economy.levels.mole > 0)) economy.tutorialStep = 2;
+    if (step === 1 && economy.levels.pickaxe > 0) economy.tutorialStep = 2;
     if (step === 2 && economy.levels.mole > 0) economy.tutorialStep = TUTORIAL_DONE;
   }
 
@@ -99,7 +99,11 @@ export class Tutorial {
 
     // Steps 1 and 2: point at the shop's buy button as soon as you can afford it
     const id = step === 1 ? 'pickaxe' : 'mole';
-    if (economy.coins < economy.costOf(id)) return null;
+    if (economy.coins < economy.costOf(id)) {
+      // Keep guiding the player while saving for the next upgrade.
+      const rock = this.scene.scene.get('GameScene').rock;
+      return rock ? { x: rock.x, y: rock.y - 120, message: t('tutTap') } : null;
+    }
     const position = this.scene.shop.buttonPosition(id);
     if (!position) return null;
     return { x: position.x, y: position.y - 26, message: step === 1 ? t('tutBuy') : t('tutHelper') };
