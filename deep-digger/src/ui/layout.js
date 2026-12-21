@@ -20,7 +20,7 @@ const HUD_BOTTOM = 150; // bottom edge of the HUD bar
 export const GRID_BUTTON = 72; // portrait button size
 const GRID_STEP = 80; // 72 + room for the 4 px outlines
 const GRID_TOP = 262; // center of the first grid row
-const PORTRAIT_SHOP_Y = 556;
+const PORTRAIT_SHOP_Y = 574; // keep the rock HP bar clear of the shop frame
 
 export function getGameLayout(w, h) {
   if (w > h) {

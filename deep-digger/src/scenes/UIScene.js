@@ -73,6 +73,10 @@ export class UIScene extends Phaser.Scene {
     // Yellow bar: progress to the next layer
     // Slim, so the background stays visible
     this.layerBar = new ProgressBar(this, 300, 22, PALETTE.hudGold, PALETTE.hudGoldDark);
+    this.materialLabel = this.add.text(0, 0, '', {
+      fontFamily: TITLE_FONT, fontSize: '17px', color: '#fff3bc', stroke: '#261b16',
+      strokeThickness: 4, align: 'center',
+    }).setOrigin(0.5);
 
     this.shop = new ShopPanel(this);
 
@@ -380,6 +384,10 @@ export class UIScene extends Phaser.Scene {
         needed: economy.blocksNeeded,
       })
     );
+    const trait = economy.materialTrait;
+    const materialText = trait.title === 'Standard rock' ? '' : trait.description;
+    if (this.materialLabel.text !== materialText) this.materialLabel.setText(materialText);
+    this.materialLabel.setVisible(economy.tutorialStep >= 3 && materialText !== '');
     this.shop.refresh();
   }
 
@@ -679,6 +687,7 @@ export class UIScene extends Phaser.Scene {
     // Layer bar over the rock; the "New World" button next to it
     this.layerBar.setBarWidth(layout.landscape ? 300 : 260).setPosition(layout.rockX, layout.layerBarY - 6);
     this.xpRow.setPosition(layout.rockX, layout.layerBarY + 22);
+    this.materialLabel.setPosition(layout.rockX, layout.layerBarY + 47);
     if (layout.landscape) this.newWorldButton.setPosition(layout.playWidth - 16 - 85, layout.layerBarY);
     else this.newWorldButton.setPosition(16 + 85, layout.layerBarY);
 

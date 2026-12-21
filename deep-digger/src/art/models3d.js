@@ -305,14 +305,28 @@ function faceColors(geometry, shades, random) {
 }
 
 // Angular boulder: few big facets on an even, round outline (no dents or bulges)
-function boulderGeometry(random) {
+function boulderGeometry(random, style, id) {
+  // Mineral-specific silhouettes: plate-like metal, broad soft ground, tall crystal,
+  // angular shards and dense round cores. Keep every profile in the same click area.
+  const profiles = {
+    pebble: [150, 122, 130, 8, 0.78],
+    lump: [152, 132, 128, 6, 0.84],
+    nugget: [150, 138, 130, 8, 0.82],
+    metal: [155, 112, 136, 7, 0.73],
+    crystal: [128, 155, 126, 6, 0.87],
+    gem: [140, 145, 136, 8, 0.8],
+    shard: [140, 151, 121, 5, 0.81],
+    lava: [152, 128, 138, 7, 0.86],
+    core: [145, 145, 145, 12, 0.91],
+  };
+  const [sx, sy, sz, facets, flatness] = id === 'clay' ? [155, 105, 132, 10, 0.82] : profiles[style] ?? profiles.nugget;
   const geometry = new T.IcosahedronGeometry(1, 1);
   // flat cuts spread evenly over the ball → hard corners without deforming it
   const turn = new T.Euler(random() * 6, random() * 6, random() * 6);
-  const cuts = Array.from({ length: 8 }, (unused, i) => {
-    const y = 1 - ((i + 0.5) / 8) * 2;
+  const cuts = Array.from({ length: facets }, (unused, i) => {
+    const y = 1 - ((i + 0.5) / facets) * 2;
     const r = Math.sqrt(1 - y * y);
-    return { at: new T.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r).applyEuler(turn), limit: 0.82 + random() * 0.05 };
+    return { at: new T.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r).applyEuler(turn), limit: flatness + random() * 0.05 };
   });
   const position = geometry.attributes.position;
   const done = new Map(); // shared corners move together
@@ -327,7 +341,7 @@ function boulderGeometry(random) {
         const over = q.dot(cut.at) - cut.limit;
         if (over > 0) q.addScaledVector(cut.at, -over);
       }
-      done.set(key, q.multiply(new T.Vector3(150, 138, 130)));
+      done.set(key, q.multiply(new T.Vector3(sx, sy, sz)));
     }
     const q = done.get(key);
     position.setXYZ(i, q.x, q.y, q.z);
@@ -376,7 +390,7 @@ export function createRock3d(spots, colors, deco, seed) {
   const rock = new T.Group();
   scene.add(rock);
   const stoneShades = [colors.rock, colors.rock, mix(colors.rock, colors.rockLight, 0.55), mix(colors.rock, colors.rockDark, 0.45)];
-  const body = outlined(new T.Mesh(faceColors(boulderGeometry(random), stoneShades, random), stoneMaterial), 1.045);
+  const body = outlined(new T.Mesh(faceColors(boulderGeometry(random, colors.oreStyle, colors.id), stoneShades, random), stoneMaterial), 1.045);
   body.add(new T.LineSegments(new T.EdgesGeometry(body.geometry, 10), lineMaterial));
   rock.add(body);
   body.updateMatrixWorld(true);
@@ -424,10 +438,11 @@ export function createRock3d(spots, colors, deco, seed) {
       const point = hit.point.clone().addScaledVector(side, Math.cos(angle) * spread).addScaledVector(other, Math.sin(angle) * spread);
       let geometry;
       if (sharp) geometry = new T.OctahedronGeometry(radius, 0);
+      else if (style === 'metal') geometry = new T.BoxGeometry(radius * 1.6, radius * 1.35, radius * 0.7);
       else if (style === 'pebble') geometry = lumpy(new T.IcosahedronGeometry(radius, 0), random, 0.35);
       else geometry = lumpy(new T.DodecahedronGeometry(radius, 0), random, 0.3);
       geometry.computeVertexNormals();
-      const ore = outlined(new T.Mesh(geometry, oreMaterials[i % 3]), sharp ? 1.2 : 1.16);
+      const ore = outlined(new T.Mesh(geometry, oreMaterials[i % 3]), sharp ? 1.12 : 1.09);
       if (glint) ore.add(new T.LineSegments(new T.EdgesGeometry(geometry, 20), glint));
       if (sharp) {
         // crystals grow away from the rock, the small ones lean outwards

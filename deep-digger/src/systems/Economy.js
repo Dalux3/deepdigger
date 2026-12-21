@@ -18,6 +18,7 @@
 
 import { WEAK_SPOT, ABILITIES, MARKET, BALANCE, UPGRADES, FORGE, ENCHANTMENTS, PICKAXE_HEADS, HANDLES, HEAD_MASTERY, HANDLE_MASTERY, TRAINING, SLOT, DAILY } from '../config/balance.js';
 import { CORE_LAYER } from '../config/worlds.js';
+import { getLayerTrait } from '../config/layerTraits.js';
 import { TREE_NODES } from '../config/tree.js';
 import { t } from '../config/texts.js';
 
@@ -195,6 +196,10 @@ class Economy extends Phaser.Events.EventEmitter {
     return { ...entry, hp: entry.hp * BALANCE.extraWorldHp ** extra, value: entry.value * BALANCE.extraWorldValue ** extra };
   }
 
+  get materialTrait() {
+    return getLayerTrait(this.world, this.layer);
+  }
+
   // Block health: baseHealth × world × growth ^ layer
   get blockMaxHp() {
     const world = this.worldBalance;
@@ -246,9 +251,13 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // Ore value: baseValue × world × growth ^ layer (× antimatter bonus × tree × maybe "2× coins" × FEVER)
   get oreValue() {
+    return this.oreValueFor(this.oreBoost);
+  }
+
+  oreValueFor(boost) {
     const world = this.worldBalance;
     const tree = (1 + this.treeBonus('oreValue')) * this.treeMult('ore');
-    return Math.ceil(BALANCE.oreBaseValue * world.value * Math.pow(world.valueGrowth, this.layer) * this.powerMultiplier * tree * this.oreBoost);
+    return Math.ceil(BALANCE.oreBaseValue * world.value * Math.pow(world.valueGrowth, this.layer) * this.powerMultiplier * tree * this.materialTrait.ore * boost);
   }
 
   // How many blocks until the next layer? (every world: more)
@@ -300,7 +309,7 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   get weakSpotMultiplier() {
-    return WEAK_SPOT.multiplier * (1 + this.treeBonus('weakSpot'));
+    return WEAK_SPOT.multiplier * (1 + this.treeBonus('weakSpot')) * this.materialTrait.weak;
   }
 
   get milestoneEvery() {
@@ -331,7 +340,7 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // Damage per tap (× antimatter bonus × enchantment "Keen Edge" × tree × Quake)
   get clickDamage() {
-    return this.baseTapDamage * (this.abilityActive('quake') ? this.abilityPower('quake') : 1);
+    return this.baseTapDamage * this.materialTrait.tap * (this.abilityActive('quake') ? this.abilityPower('quake') : 1);
   }
 
   // Without the Quake ability. "Resonance" (tree) adds a part of the helper damage to every tap.
@@ -870,6 +879,7 @@ class Economy extends Phaser.Events.EventEmitter {
       blocksInLayer: this.blocksInLayer,
       blocksDestroyed: this.blocksDestroyed,
       blockHp: this.blockHp,
+      goldenBlock: this.goldenBlock,
       levels: { ...this.levels },
       world: this.world,
       antimatter: this.antimatter,
@@ -938,6 +948,7 @@ class Economy extends Phaser.Events.EventEmitter {
       const maxWait = (this.abilitySeconds(ability.id) + ability.cooldown) * 1000;
       this.abilityReadyAt[ability.id] = Math.min(validNumber(data.abilityReadyAt?.[ability.id], 0), Date.now() + maxWait);
     }
+    this.marketLevel = Math.min(MARKET.maxStorageLevel, Math.floor(validNumber(data.marketLevel, 0)));
     for (const stock of MARKET.stocks) {
       const saved = data.market?.[stock.id];
       const factor = Math.min(MARKET.maxFactor, Math.max(MARKET.minFactor, validNumber(saved?.factor, 1)));
@@ -950,7 +961,6 @@ class Economy extends Phaser.Events.EventEmitter {
     this.forgeGuideSeen = data.forgeGuideSeen === true;
     this.abilityGuideSeen = data.abilityGuideSeen === true;
     this.marketGuideSeen = data.marketGuideSeen === true;
-    this.marketLevel = Math.min(MARKET.maxStorageLevel, Math.floor(validNumber(data.marketLevel, 0)));
     this.tomeTier = Math.max(1, Math.floor(validNumber(data.tomeTier, 1)));
     const cost = data.tomeUpgradeCost;
     if (cost && cost.tier === this.tomeTier && validNumber(cost.shards, 0) > 0) this.tomeUpgradeCost = { tier: cost.tier, shards: Math.floor(cost.shards) };
@@ -1028,6 +1038,7 @@ class Economy extends Phaser.Events.EventEmitter {
     this.blocksInLayer = Math.min(Math.floor(validNumber(data.blocksInLayer, 0)), this.blocksNeeded - 1);
     const hp = validNumber(data.blockHp, this.blockMaxHp);
     this.blockHp = hp > 0 && hp <= this.blockMaxHp ? hp : this.blockMaxHp;
+    this.goldenBlock = data.goldenBlock === true;
     // Core reached? (also for old saves that were already deeper)
     this.coreReached = data.coreReached === true || this.layer >= CORE_LAYER;
     this.emit('change');
@@ -1036,6 +1047,7 @@ class Economy extends Phaser.Events.EventEmitter {
   // Offline income: the helpers dig for "seconds" seconds (without taps).
   // Returns what came out of it: { coins, layers, seconds }
   runOffline(seconds) {
+    seconds = Math.max(0, Math.min(this.maxOfflineSeconds, Number.isFinite(seconds) ? seconds : 0));
     const coinsBefore = this.coins;
     const layerBefore = this.layer;
     const dps = this.helperDps + this.phantomDps;
@@ -1047,7 +1059,17 @@ class Economy extends Phaser.Events.EventEmitter {
       this.spins += Math.min(SLOT.maxOfflineSpins, earned);
     }
     // Offline the helpers dig a bit slower (BALANCE.offlineRate)
-    if (dps > 0 && seconds > 0) this.damageBlock(dps * seconds * BALANCE.offlineRate * (1 + this.treeBonus('offlineRate')), { quiet: true });
+    if (dps > 0 && seconds > 0) {
+      const damagePerSecond = dps * BALANCE.offlineRate * (1 + this.treeBonus('offlineRate'));
+      const coreBefore = this.coreReached;
+      const intervalStart = Date.now() - seconds * 1000;
+      // Temporary coin boost only covers its actual overlap with the away interval.
+      const boosted = Math.min(seconds, Math.max(0, (this.boostUntil - intervalStart) / 1000));
+      if (boosted > 0) this.damageBlock(damagePerSecond * boosted, { quiet: true, rewardBoost: BALANCE.boostMultiplier, notifyProgress: false });
+      if (seconds > boosted) this.damageBlock(damagePerSecond * (seconds - boosted), { quiet: true, rewardBoost: 1, notifyProgress: false });
+      if (this.layer > layerBefore) this.emit('layerChanged', this.layer);
+      if (!coreBefore && this.coreReached) this.emit('coreReached');
+    }
     return { coins: this.coins - coinsBefore, layers: this.layer - layerBefore, seconds };
   }
 
@@ -1243,7 +1265,8 @@ class Economy extends Phaser.Events.EventEmitter {
   // Returns the number of destroyed blocks.
   // quiet = true: no 'blockDestroyed' event (e.g. for offline income,
   // otherwise huge numbers would fly out of the rock when coming back).
-  damageBlock(amount, { quiet = false, fromClick = false } = {}) {
+  damageBlock(amount, { quiet = false, fromClick = false, rewardBoost = this.oreBoost, notifyProgress = true } = {}) {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
     let remaining = amount;
     let totalCount = 0;
     let totalReward = 0;
@@ -1251,7 +1274,7 @@ class Economy extends Phaser.Events.EventEmitter {
     let luckyTotal = 0; // how many ores were double
     let layersGained = 0;
     let coreJustReached = false;
-    let wasGolden = false;
+    let goldenCount = 0;
 
     // Every loop round: destroy blocks in ONE layer
     while (remaining > 0) {
@@ -1271,20 +1294,18 @@ class Economy extends Phaser.Events.EventEmitter {
 
       // Roll luck: one by one for few blocks, take the average for very many
       const luck = this.luckChance;
-      let luckyCount = 0;
-      if (count <= 20) {
-        for (let i = 0; i < count; i++) if (Math.random() < luck) luckyCount++;
-      } else {
-        luckyCount = Math.round(count * luck);
-      }
+      const luckyCount = rollCount(count, luck);
 
-      totalReward += this.oreValue * (count + luckyCount * this.luckyValue);
-      // The first destroyed block was golden → 10× ore for this block
-      if (this.goldenBlock) {
-        totalReward += this.oreValue * (this.goldenMultiplier - 1);
-        this.goldenBlock = false;
-        wasGolden = true;
-      }
+      // Every broken block counts, including blocks skipped by a large hit/offline batch.
+      const first = this.blocksDestroyed + totalCount + 1;
+      const guaranteedLater = first < 5 && first + count - 1 >= 5;
+      const randomBlocks = count - 1 - Number(guaranteedLater);
+      const gold = Number(this.goldenBlock || first === 5) + Number(guaranteedLater) + rollCount(randomBlocks, this.goldenChance);
+      goldenCount += gold;
+      totalReward += this.oreValueFor(rewardBoost) * (count + luckyCount * this.luckyValue + gold * (this.goldenMultiplier - 1));
+      // If another layer is part of the same batch, its first block can also be golden.
+      const nextBlock = first + count;
+      this.goldenBlock = nextBlock === 5 || Math.random() < this.goldenChance;
       totalCount += count;
       anyLucky = anyLucky || luckyCount > 0;
       luckyTotal += luckyCount;
@@ -1312,7 +1333,7 @@ class Economy extends Phaser.Events.EventEmitter {
     this.addCoins(totalReward);
 
     // XP and sometimes Arcane Shards (mostly when breaking blocks yourself)
-    let shardsFound = wasGolden ? FORGE.shardsGolden : 0;
+    let shardsFound = goldenCount * FORGE.shardsGolden;
     if (fromClick) {
       const chance = FORGE.shardChanceClick * this.shardBonus;
       for (let i = 0; i < Math.min(totalCount, 5); i++) shardsFound += this.rollShards(chance);
@@ -1325,20 +1346,17 @@ class Economy extends Phaser.Events.EventEmitter {
         for (let i = 0; i < luckyBonus; i++) shardsFound += this.rollShards(luckyShardChance);
       }
     } else {
-      this.addXp(FORGE.xpPerHelperBreak, quiet);
-      shardsFound += this.rollShards(FORGE.shardChanceHelper * this.shardBonus);
+      this.addXp(totalCount * FORGE.xpPerHelperBreak, quiet);
+      shardsFound += this.rollShards(FORGE.shardChanceHelper * this.shardBonus * Math.min(totalCount, 20));
     }
     this.addShards(shardsFound, quiet);
-    // Is the new block golden? (rare lucky case)
-    // (the 5th block of every run is golden for sure – a jackpot in the first seconds)
-    const fifthBlock = this.blocksDestroyed >= 5 && this.blocksDestroyed - totalCount < 5;
-    this.goldenBlock = fifthBlock || Math.random() < this.goldenChance;
+    // The next golden state was rolled as each batch was consumed.
     if (!quiet) {
-      this.emit('blockDestroyed', { count: totalCount, reward: totalReward, lucky: anyLucky, golden: wasGolden });
+      this.emit('blockDestroyed', { count: totalCount, reward: totalReward, lucky: anyLucky, golden: goldenCount > 0 });
       if (this.goldenBlock) this.emit('goldenBlock');
     }
-    if (layersGained > 0) this.emit('layerChanged', this.layer);
-    if (coreJustReached) this.emit('coreReached');
+    if (notifyProgress && layersGained > 0) this.emit('layerChanged', this.layer);
+    if (notifyProgress && coreJustReached) this.emit('coreReached');
     return totalCount;
   }
 
@@ -1371,6 +1389,20 @@ function pastPrices(stock, factor) {
     points.unshift(f);
   }
   return points;
+}
+
+// Count Bernoulli successes exactly for small batches and use randomized rounding
+// for big batches to keep offline mining bounded and avoid systematic rounding loss.
+function rollCount(count, chance) {
+  const p = Math.max(0, Math.min(1, chance));
+  if (count <= 0) return 0;
+  if (count <= 20) {
+    let hits = 0;
+    for (let i = 0; i < count; i++) if (Math.random() < p) hits++;
+    return hits;
+  }
+  const average = count * p;
+  return Math.floor(average) + Number(Math.random() < average % 1);
 }
 
 // Returns value if it is a valid number ≥ 0, otherwise fallback
