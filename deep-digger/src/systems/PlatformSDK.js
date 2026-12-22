@@ -51,12 +51,48 @@ function pauseForAd() {
   if (game) game.pause();
 }
 
-function resumeAfterAd() {
+function resumeAfterAd(started) {
   adPlaying = false;
   lastAdAt = Date.now();
-  audio.setExternalMute('ad', false);
-  if (game) game.resume();
-  adEndListeners.forEach((fn) => fn());
+  if (started) {
+    audio.setExternalMute('ad', false);
+    if (game) game.resume();
+  }
+  adEndListeners.forEach((fn) => {
+    try { fn(); } catch (error) { log(`ad end listener: ${error?.message}`); }
+  });
+}
+
+// SDK callbacks can be late, duplicated, missing or throw synchronously.
+// Only one terminal callback is allowed to change state or award a reward.
+function requestAd(type, onFinish) {
+  adPlaying = true;
+  let started = false;
+  let settled = false;
+  let watchdog;
+  const finish = (success, error) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(watchdog);
+    resumeAfterAd(started);
+    onFinish(success, error);
+  };
+  watchdog = setTimeout(() => finish(false, new Error('Ad did not start')), 10000);
+  try {
+    sdk.ad.requestAd(type, {
+      adStarted: () => {
+        if (settled || started) return;
+        started = true;
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => finish(false, new Error('Ad did not finish')), 120000);
+        pauseForAd();
+      },
+      adFinished: () => finish(true),
+      adError: (error) => finish(false, error),
+    });
+  } catch (error) {
+    finish(false, error);
+  }
 }
 
 export const PlatformSDK = {
@@ -113,8 +149,7 @@ export const PlatformSDK = {
 
   // Rewarded video. Reward ONLY if the video was watched to the end.
   showRewardedAd(onSuccess, onFail) {
-    if (adPlaying) return;
-    if (sdk) adPlaying = true; // block a second tap before adStarted arrives
+    if (adPlaying) { onFail?.(new Error('Ad already in progress')); return; }
     if (!sdk) {
       // No SDK (e.g. testing without internet): still reward while developing,
       // only show a notice in the finished game
@@ -127,32 +162,15 @@ export const PlatformSDK = {
       }
       return;
     }
-    // gameplayStart after the ad comes from UIScene.update, and only once no pop-up is open
+    // UIScene resumes gameplay only when no modal is open.
     this.gameplayStop();
-    // Watchdog: if the SDK never answers, unblock the ad buttons again
-    let started = false;
-    const watchdog = setTimeout(() => {
-      if (started) return;
-      log('rewarded ad: no answer from the SDK – unblocking');
-      adPlaying = false;
-    }, 10000);
-    sdk.ad.requestAd('rewarded', {
-      adStarted: () => {
-        started = true;
-        pauseForAd();
-      },
-      adFinished: () => {
-        clearTimeout(watchdog);
-        resumeAfterAd();
-        if (onSuccess) onSuccess();
-        },
-      adError: (error) => {
-        clearTimeout(watchdog);
-        log(`ad failed: ${error && error.code}`);
-        resumeAfterAd();
+    requestAd('rewarded', (success, error) => {
+      if (success) onSuccess?.();
+      else {
+        log(`ad failed: ${error?.code ?? error?.message}`);
         toast('Video not available right now');
-        if (onFail) onFail(error);
-        },
+        onFail?.(error);
+      }
     });
   },
 
@@ -173,14 +191,6 @@ export const PlatformSDK = {
       return;
     }
     this.gameplayStop();
-    const done = () => {
-      resumeAfterAd();
-      if (onDone) onDone();
-    };
-    sdk.ad.requestAd('midgame', {
-      adStarted: () => pauseForAd(),
-      adFinished: done,
-      adError: done,
-    });
+    requestAd('midgame', () => onDone?.());
   },
 };

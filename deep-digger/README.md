@@ -116,3 +116,9 @@ deep-digger/
     ├── objects/        Fels, Minenschacht, Schatzkiste, Antimaterie-Kristall
     └── ui/             Knöpfe, Fenster, Effekte, Anleitung …
 ```
+
+### Quality update – 21.12.2026
+- Different rock silhouettes and layer-specific bonuses for active tapping, weak spots and ore value. No new resource or mandatory mechanic.
+- Fixed market storage restore, golden block save state and large mining batches; temporary boosts only count during the actual active share of offline time.
+- Failed saves remain pending; saves from a newer version are protected. Ad requests complete at most once and no missing callback freezes the game indefinitely.
+- Tests: `node tests/save.test.mjs`, `node tests/quality.test.mjs`, `node tests/regression.test.mjs`, `node tests/platform.test.mjs`.

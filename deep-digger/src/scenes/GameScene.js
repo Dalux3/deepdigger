@@ -714,7 +714,7 @@ export class GameScene extends Phaser.Scene {
     if (layer !== CORE_LAYER) audio.layer();
     screenFlash(this, 0xffebbe, BALANCE.flashStrength, 350);
     // above the rock, so the break and the new rock stay visible
-    this.showBanner(t('newLayer', { n: layer + 1 }), layerName(economy.world, layer), undefined, 215 * this.rock.scale);
+    this.showBanner(t('newLayer', { n: layer + 1 }), layerName(economy.world, layer), economy.materialTrait.description, 215 * this.rock.scale);
   }
 
   // Big lettering (e.g. "LAYER 3 – Coal") that pops up and disappears again.
@@ -766,7 +766,8 @@ export class GameScene extends Phaser.Scene {
     banner.once('destroy', () => host.tweens.killTweensOf(rays));
     this.banner = banner;
     // Shrink long names so they fit the screen width
-    const fit = Math.min(1, (viewSize(this).width - 40) / Math.max(...parts.map((p) => p.width || 0)));
+    const playWidth = getGameLayout(viewSize(this).width, viewSize(this).height).playWidth;
+    const fit = Math.min(1, (playWidth - 40) / Math.max(...parts.map((p) => p.width || 0)));
     banner.setScale(0.2 * fit).setAlpha(0);
     host.tweens.add({ targets: banner, scale: fit, alpha: 1, duration: 450, ease: 'Back.easeOut' });
     host.tweens.add({

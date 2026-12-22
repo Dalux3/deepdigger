@@ -38,6 +38,8 @@ export function loadGame() {
 // Save the current state. Writes are bundled (SaveManager); now = true writes immediately
 // (tab hidden, page closing, reset).
 export function saveGame(now = false) {
+  // Keep the timestamp from the start of a hidden interval for next-load offline income.
+  if (hiddenAt !== null && now !== true) return true;
   return SaveManager.save(
     {
       economy: economy.toSaveData(),
@@ -72,8 +74,9 @@ export function startGameState(game) {
   // During ads the game is paused – that's not offline time
   PlatformSDK.onAdEnd(() => (lastStepAt = Date.now()));
   game.events.on('step', () => {
+    if (hiddenAt !== null || document.hidden) return;
     const now = Date.now();
-    const seconds = (now - lastStepAt) / 1000;
+    const seconds = Math.max(0, (now - lastStepAt) / 1000);
     lastStepAt = now;
     if (seconds > GAP_SECONDS) {
       applyOffline(Math.min(seconds, economy.maxOfflineSeconds));
@@ -91,8 +94,10 @@ export function startGameState(game) {
   // and catch up on the missed time as offline income when coming back.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      hiddenAt = Date.now();
-      saveNow();
+      if (hiddenAt === null) {
+        hiddenAt = Date.now();
+        saveNow();
+      }
     } else if (hiddenAt !== null) {
       applyOffline(secondsSince(hiddenAt));
       hiddenAt = null;
@@ -103,8 +108,9 @@ export function startGameState(game) {
   });
 
   // Save when closing or reloading the page
-  window.addEventListener('pagehide', saveNow);
-  window.addEventListener('beforeunload', saveNow);
+  const saveOnExit = () => hiddenAt === null ? saveNow() : SaveManager.flush();
+  window.addEventListener('pagehide', saveOnExit);
+  window.addEventListener('beforeunload', saveOnExit);
 }
 
 // Seconds since a timestamp – at most 8 hours, never negative
