@@ -37,8 +37,7 @@ export function playMini(scene, id, onClose) {
       .text(0, -HEIGHT / 2 + 84, t(`mini_${id}_hint`), { fontFamily: FONT_FAMILY, fontSize: '21px', fontStyle: '700', color: css(PALETTE.neutralDark) })
       .setOrigin(0.5)
   );
-  const close = new Button(scene, WIDTH / 2 - 44, -HEIGHT / 2 + 44, 'X', () => modal.close(), { width: 56, height: 52, fontSize: 24, ...CLOSE_STYLE });
-  panel.add(close);
+  modal.persistent = true; // a stray tap next to the window must not throw the game away (the X still works)
 
   // Result screen: pay out, show what was won
   let ended = false;
@@ -46,7 +45,8 @@ export function playMini(scene, id, onClose) {
     if (ended) return;
     ended = true;
     timers.forEach((timer) => timer.remove());
-    for (const child of [...panel.list]) if (child !== panel.list[0] && child !== close) child.destroy();
+    modal.persistent = false;
+    for (const child of [...panel.list]) if (child !== panel.list[0]) child.destroy();
     economy.stat('minigames');
     Progress.discover(economy, 'events', id === 'cart' ? 'minecart' : id);
     const paid = Progress.grant(economy, reward);

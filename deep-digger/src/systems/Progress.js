@@ -89,9 +89,12 @@ function seeded(seed) {
   };
 }
 
+// Quests about a feature that is not unlocked yet are not handed out
+const NEEDS = { trades: 'market', abilities: 'abilities', slotSpins: 'slot' };
+
 function pick(eco, pool, seed) {
   const random = seeded(seed);
-  const ids = pool.map((q) => q.id);
+  const ids = pool.filter((q) => !NEEDS[q.id] || isUnlocked(eco, NEEDS[q.id])).map((q) => q.id);
   const items = [];
   while (items.length < QUESTS_PER_PERIOD && ids.length > 0) {
     const id = ids.splice(Math.floor(random() * ids.length), 1)[0];
@@ -219,8 +222,17 @@ export function claimableCount(eco) {
 
 // Is this button visible yet? (UNLOCKS in config/progress.js)
 export function isUnlocked(eco, id) {
-  if (eco.world > 0 || eco.antimatter > 0) return true;
-  return Math.max(eco.blocksDestroyed, eco.statCount('blocks')) >= (UNLOCKS[id] ?? 0);
+  const unlocked = eco.meta.unlocked;
+  if (unlocked[id]) return true;
+  const rule = UNLOCKS[id];
+  if (!rule) return true;
+  const worlds = eco.world + (eco.antimatter > 0 ? 1 : 0); // a world change happened (also when the run was reset)
+  const ok =
+    (rule.blocks === undefined || Math.max(eco.blocksDestroyed, eco.statCount('blocks')) >= rule.blocks) &&
+    (rule.layers === undefined || Math.max(eco.statCount('layers'), eco.layer) >= rule.layers) &&
+    (rule.world === undefined || worlds >= rule.world);
+  if (ok) unlocked[id] = 1; // stays unlocked
+  return ok;
 }
 
 // --- Mini games: plays per day ---

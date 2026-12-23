@@ -10,6 +10,7 @@
 // update, migrate() converts old saves to the new format so they don't break.
 
 import { PlatformSDK } from './PlatformSDK.js';
+import { LEGACY_UNLOCKS } from '../config/progress.js';
 
 const STORAGE_KEY = 'deepDigger.save';
 const BROKEN_KEY = 'deepDigger.save.broken'; // unreadable saves are kept here instead of being lost
@@ -17,7 +18,7 @@ export const WRITE_INTERVAL_MS = 30000;
 
 // Current save format version. Bump it on format changes
 // and add a conversion step in migrate().
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 let lastWriteAt = -Infinity;
 let pending = null; // newest save that is waiting for the next allowed write
@@ -113,10 +114,18 @@ function parse(raw) {
 }
 
 // Brings old saves up to the current format.
-// Example for later:
-//   if (data.version === 1) { data.newField = 0; data.version = 2; }
-function migrate(data) {
+//   1 → 2: buttons now unlock in waves; an old save keeps every button it already had
+export function migrate(data) {
   if (!data || typeof data !== 'object' || typeof data.version !== 'number') return null;
+  if (data.version === 1) {
+    const meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+    const blocks = Math.max(Number(data.blocksDestroyed) || 0, Number(meta.stats?.blocks) || 0);
+    const further = (Number(data.world) || 0) > 0 || (Number(data.antimatter) || 0) > 0;
+    meta.unlocked = { ...(meta.unlocked && typeof meta.unlocked === 'object' ? meta.unlocked : {}) };
+    for (const [id, needed] of Object.entries(LEGACY_UNLOCKS)) if (further || blocks >= needed) meta.unlocked[id] = 1;
+    data.meta = meta;
+    data.version = 2;
+  }
   if (data.version > SAVE_VERSION) {
     // Save from a newer game version – try to load it anyway
     console.warn('[DeepDigger] The save is newer than this game.');

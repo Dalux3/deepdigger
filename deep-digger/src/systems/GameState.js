@@ -14,6 +14,7 @@ import { economy } from './Economy.js';
 import { audio } from './AudioManager.js';
 import { PlatformSDK } from './PlatformSDK.js';
 import { showOfflinePopup } from '../ui/OfflinePopup.js';
+import { popups } from '../ui/PopupQueue.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
 
 // Offline result that still has to be shown (or null)
@@ -142,5 +143,8 @@ function showPendingOfflineIn(game) {
   const scene = ['UIScene', 'MenuScene', 'SettingsScene']
     .map((key) => game.scene.getScene(key))
     .find((s) => s && s.sys.isActive());
-  if (scene) showOfflinePopup(scene, takePendingOffline());
+  if (scene) {
+    const offline = takePendingOffline();
+    popups.request('reward', (s) => showOfflinePopup(s, offline));
+  }
 }

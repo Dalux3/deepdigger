@@ -188,6 +188,7 @@ export class CaveEvents {
     ];
     const picks = Phaser.Utils.Array.Shuffle(all).slice(0, 2);
     const modal = openModal(ui, 620, 360);
+    modal.dismiss = () => (modal.close(), this.finish(0, 1)); // declined
     modal.panel.add(ui.add.text(0, -140, t('merchantTitle'), { fontFamily: TITLE_FONT, fontSize: '40px', color: css(PALETTE.textDark) }).setOrigin(0.5));
     picks.forEach((pick, i) => {
       const paid = Progress.previewReward(economy, pick.reward);

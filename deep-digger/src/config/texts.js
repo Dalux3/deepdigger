@@ -185,9 +185,9 @@ const TEXTS = {
     worldHere: 'You are here',
     worldLocked: 'Locked',
     // Tutorial
-    tutTap: 'Tap the rock!',
+    tutTap: 'Tap the\nrock!',
     tutBuy: 'Buy your first upgrade!',
-    tutHelper: 'Hire a helper –\nit digs for you, even offline!',
+    tutHelper: 'Helpers dig for you!',
     // Rewarded videos
     boostButton: '2x',
     boostStarted: '2x COINS for {min} minutes!',

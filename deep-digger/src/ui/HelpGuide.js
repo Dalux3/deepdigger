@@ -94,12 +94,6 @@ export function showGuide(scene, options = {}) {
   let index = Math.min(options.start ?? 0, pages.length - 1);
   let page = null;
 
-  const closeButton = new Button(scene, WIDTH / 2 - 48, -HEIGHT / 2 + 45, 'X', () => close(), {
-    width: 72,
-    height: 62,
-    fontSize: 34,
-    ...CLOSE_STYLE,
-  });
   const backButton = new Button(scene, -WIDTH / 2 + 130, HEIGHT / 2 - 60, t('back'), () => go(-1), {
     width: 190,
     height: 68,
@@ -115,7 +109,8 @@ export function showGuide(scene, options = {}) {
     colorDark: PALETTE.settingsDark,
   });
   const dots = scene.add.container(0, HEIGHT / 2 - 60);
-  panel.add([closeButton, backButton, nextButton, dots]);
+  panel.add([backButton, nextButton, dots]);
+  modal.dismiss = () => close();
 
   function close() {
     modal.close(options.onClose);

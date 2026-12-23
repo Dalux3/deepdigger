@@ -18,6 +18,7 @@ export function newMeta() {
     mini: { day: 0, plays: {} }, // mini games played today
     bestStreak: 0,
     eventSeen: -1, // week number whose event was announced
+    unlocked: {}, // buttons that appeared (and stay) – see UNLOCKS in config/progress.js
   };
 }
 
@@ -51,6 +52,7 @@ export function loadMeta(raw) {
   meta.tool = TOOLS.includes(raw.tool) ? raw.tool : 'pickaxe';
   meta.mini = { day: Math.floor(count(raw.mini?.day)), plays: counts(raw.mini?.plays) };
   meta.bestStreak = Math.floor(count(raw.bestStreak));
+  meta.unlocked = flags(raw.unlocked);
   meta.eventSeen = typeof raw.eventSeen === 'number' ? Math.floor(raw.eventSeen) : -1;
   return meta;
 }

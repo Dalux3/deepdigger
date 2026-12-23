@@ -26,7 +26,8 @@ import { openModal } from '../ui/Modal.js';
 import { showAdOffer } from '../ui/AdOffer.js';
 import { Tutorial } from '../ui/Tutorial.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
-import { showFlashWarning } from '../ui/FlashWarning.js';
+import { showFlashBar } from '../ui/FlashWarning.js';
+import { popups } from '../ui/PopupQueue.js';
 import { Effects } from '../ui/Effects.js';
 import * as Forge from '../systems/Forge.js';
 import { floatText } from '../ui/FloatingText.js';
@@ -286,6 +287,8 @@ export class UIScene extends Phaser.Scene {
       colorDark: PALETTE.neutralDark,
     });
 
+    // Pulsing ability buttons until the player opened the ability card
+    this.abilityPulse = this.tweens.add({ targets: this.abilityButtons, scale: { from: 1, to: 1.12 }, duration: 450, yoyo: true, repeat: -1, paused: economy.abilityGuideSeen });
     this.tweens.add({ targets: this.pickaxeAlert, scale: { from: 0.85, to: 1.2 }, duration: 400, yoyo: true, repeat: -1 });
     this.tweens.add({ targets: this.forgeAlert, scale: { from: 0.85, to: 1.2 }, duration: 400, yoyo: true, repeat: -1 });
 
@@ -332,8 +335,21 @@ export class UIScene extends Phaser.Scene {
       });
     }
     onResize(this, (w, h) => this.layout(w, h));
-    // New players skip the menu → the notice for photosensitive players comes here
-    if (!flashSettings.warningSeen) showFlashWarning(this, () => saveGame());
+    // New players skip the menu → the notice for photosensitive players comes here (a small bar, not a window)
+    if (!flashSettings.warningSeen) showFlashBar(this);
+    // Windows that open by themselves wait for a calm moment (PopupQueue): no tap for 2 s,
+    // no ability running, no rock breaking, no world change, no other window
+    const noteTap = () => popups.noteTap();
+    this.input.on('pointerdown', noteTap);
+    popups.setBlocker(() => {
+      const game = this.scene.get('GameScene');
+      return Boolean(game?.isBusy?.()) || ABILITIES.some((a) => economy.abilityActive(a.id)) || this.worldModalOpen ||
+        ['ForgeScene', 'PickaxeScene', 'SlotScene', 'AntimatterScene'].some((k) => this.scene.isActive(k));
+    });
+    this.events.once('shutdown', () => {
+      this.input.off('pointerdown', noteTap);
+      popups.setBlocker(null);
+    });
     this.refresh();
   }
 
@@ -343,7 +359,7 @@ export class UIScene extends Phaser.Scene {
     this.tutorial.update();
     this.updateBoostButton();
     this.updateAbilityButtons();
-    this.maybeShowAbilityGuide();
+    popups.update(this);
     // CrazyGames: menus and pop-ups count as a break (both calls only report changes)
     if (this.windowOpen()) PlatformSDK.gameplayStop();
     else PlatformSDK.gameplayStart();
@@ -366,15 +382,14 @@ export class UIScene extends Phaser.Scene {
     return this.children.list.some((o) => o.depth === 2000 && o.active) || ['ForgeScene', 'PickaxeScene', 'SlotScene', 'AntimatterScene'].some((k) => this.scene.isActive(k));
   }
 
-  // Once, shortly after the tutorial: what the ability buttons and the glowing spots do
-  maybeShowAbilityGuide() {
-    if (economy.abilityGuideSeen || economy.tutorialStep < 3 || economy.blocksDestroyed < 25 || this.windowOpen()) return;
-    economy.abilityGuideSeen = true;
-    saveGame();
-    showGuide(this, { pages: ['abilities', 'weakspot'] });
-  }
-
   useAbility(id) {
+    // The ability buttons pulse until the player taps one: the first tap shows what they do (never forced)
+    if (!economy.abilityGuideSeen) {
+      economy.abilityGuideSeen = true;
+      saveGame();
+      showGuide(this, { pages: ['abilities', 'weakspot'] });
+      return;
+    }
     if (!economy.useAbility(id)) return;
     const game = this.scene.get('GameScene');
     if (game && game.abilityFx) game.abilityFx(id);
@@ -493,8 +508,12 @@ export class UIScene extends Phaser.Scene {
     // Slot button: number of spins, wiggles while there are spins
     const spins = economy.spins;
     if (this.slotBadgeText.text !== String(spins)) this.slotBadgeText.setText(String(spins));
-    this.slotBadge.setVisible(spins > 0);
-    if (spins > 0 && this.slotWiggle.isPaused()) this.slotWiggle.resume();
+    this.slotBadge.setVisible(spins > 0 && this.unlocked.slot);
+    if (economy.abilityGuideSeen && !this.abilityPulse.isPaused()) {
+      this.abilityPulse.pause();
+      this.abilityButtons.forEach((b) => b.setScale(1));
+    }
+    if (spins > 0 && this.unlocked.slot && this.slotWiggle.isPaused()) this.slotWiggle.resume();
     if (spins === 0 && !this.slotWiggle.isPaused()) {
       this.slotWiggle.pause();
       this.slotButton.setAngle(0);
@@ -503,7 +522,7 @@ export class UIScene extends Phaser.Scene {
 
   // Buttons appear one by one while you play (config UNLOCKS). A new one pops in with a message.
   updateUnlocks() {
-    const ids = ['pickaxe', 'abilities', 'boost', 'market', 'forge'];
+    const ids = ['pickaxe', 'abilities', 'slot', 'boost', 'market', 'forge'];
     const flags = Object.fromEntries(ids.map((id) => [id, Progress.isUnlocked(economy, id)]));
     const state = ids.map((id) => (flags[id] ? 1 : 0)).join('');
     this.unlocked = flags;
@@ -516,7 +535,7 @@ export class UIScene extends Phaser.Scene {
     if (first) return;
     ids.forEach((id, i) => {
       if (state[i] !== '1' || old[i] === '1') return;
-      const button = { pickaxe: this.pickaxeButton, abilities: this.abilityButtons[0], boost: this.boostButton, market: this.marketButton, forge: this.forgeButton }[id];
+      const button = { pickaxe: this.pickaxeButton, abilities: this.abilityButtons[0], slot: this.slotButton, boost: this.boostButton, market: this.marketButton, forge: this.forgeButton }[id];
       audio.levelUp();
       this.effects.burst(button.x, button.y, 24);
       this.tweens.add({ targets: button, scale: { from: 1.7, to: 1 }, duration: 450, ease: 'Back.easeOut' });
@@ -762,14 +781,23 @@ export class UIScene extends Phaser.Scene {
     const on = this.unlocked;
     const [quakeButton, overdriveButton] = this.abilityButtons;
     this.pickaxeButton.setVisible(on.pickaxe);
+    this.slotButton.setVisible(on.slot);
     this.boostButton.setVisible(on.boost);
     this.forgeButton.setVisible(on.forge);
     this.marketButton.setVisible(on.market);
     this.abilityButtons.forEach((button) => button.setVisible(on.abilities));
     this.moreButton.setVisible(!layout.landscape);
     [this.menuButton, this.muteButton, this.helpButton, this.statsButton].forEach((b) => b.setVisible(layout.landscape));
-    this.goalChip.setChipWidth(layout.landscape ? 300 : 216);
-    this.goalChip.setPosition(layout.rockX - (layout.landscape ? 0 : 16), layout.layerBarY + 48); // portrait: leave room for the tree button
+    if (layout.landscape) {
+      this.goalChip.setChipWidth(300);
+      this.goalChip.setPosition(layout.rockX, layout.layerBarY + 62);
+    } else {
+      // Portrait: between the button grid (left) and the tree button (right)
+      const left = layout.gridCell(1, 0).x + GRID_BUTTON / 2 + 8;
+      const right = w - 16 - GRID_BUTTON - 8;
+      this.goalChip.setChipWidth(right - left);
+      this.goalChip.setPosition((left + right) / 2, layout.layerBarY + 62);
+    }
 
     if (layout.landscape) {
       // A row at the bottom left

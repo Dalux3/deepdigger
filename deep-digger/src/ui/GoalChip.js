@@ -9,7 +9,8 @@ import * as Progress from '../systems/Progress.js';
 import { formatNumber } from './format.js';
 import { bake } from './helpers.js';
 
-const HEIGHT = 34;
+const HEIGHT = 50;
+const BAR_Y = 12; // the progress bar sits in the lower half of the chip
 
 export class GoalChip extends Phaser.GameObjects.Container {
   constructor(scene, onTap) {
@@ -19,17 +20,22 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.shown = '';
 
     this.bg = scene.add.image(0, 0, '__DEFAULT');
-    this.fill = scene.add.rectangle(0, 0, 10, 6, PALETTE.clover).setOrigin(0, 0.5);
-    this.icon = scene.add.image(0, 0, 'iconTrophy').setDisplaySize(30, 30);
+    this.barBack = scene.add.rectangle(0, BAR_Y, 10, 16, 0x000000, 0.55).setStrokeStyle(2, PALETTE.outline);
+    this.fill = scene.add.rectangle(0, BAR_Y, 10, 12, PALETTE.clover).setOrigin(0, 0.5);
+    this.icon = scene.add.image(0, -8, 'iconTrophy').setDisplaySize(30, 30);
+    // Goal name (min 14 px on screen) and the count inside the bar
     this.label = scene.add
-      .text(0, -3, '', { fontFamily: FONT_FAMILY, fontSize: '16px', fontStyle: '700', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
+      .text(0, -9, '', { fontFamily: FONT_FAMILY, fontSize: '18px', fontStyle: '700', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
+      .setOrigin(0.5);
+    this.count = scene.add
+      .text(0, BAR_Y, '', { fontFamily: TITLE_FONT, fontSize: '14px', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
       .setOrigin(0.5);
     this.badge = scene.add.container(0, 0).setVisible(false);
     this.badgeText = scene.add
       .text(0, -1, '', { fontFamily: TITLE_FONT, fontSize: '16px', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
       .setOrigin(0.5);
     this.badge.add([scene.add.circle(0, 0, 12, PALETTE.prestige).setStrokeStyle(3, PALETTE.outline), this.badgeText]);
-    this.add([this.bg, this.fill, this.icon, this.label, this.badge]);
+    this.add([this.bg, this.barBack, this.fill, this.icon, this.label, this.count, this.badge]);
 
     this.setSize(this.chipWidth, HEIGHT).setInteractive({ useHandCursor: true });
     this.on('pointerup', () => this.onTap(this.goal?.done === true));
@@ -46,8 +52,9 @@ export class GoalChip extends Phaser.GameObjects.Container {
       g.fillStyle(PALETTE.outline, 1).fillRoundedRect(-width / 2 - 4, -HEIGHT / 2 - 4, width + 8, HEIGHT + 8, 20);
       g.fillStyle(PALETTE.panel, 1).fillRoundedRect(-width / 2, -HEIGHT / 2, width, HEIGHT, 16);
     });
-    this.icon.setPosition(-width / 2 + 18, 0);
-    this.badge.setPosition(width / 2 - 6, -HEIGHT / 2 + 2);
+    this.icon.setPosition(-width / 2 + 20, -8);
+    this.barBack.setPosition(0, BAR_Y).setSize(width - 28, 16);
+    this.badge.setPosition(width / 2 - 4, -HEIGHT / 2 + 4);
     this.shown = '';
     this.refresh();
   }
@@ -57,20 +64,18 @@ export class GoalChip extends Phaser.GameObjects.Container {
     const goal = Progress.currentGoal(economy);
     this.goal = goal;
     const count = Progress.claimableCount(economy);
-    const text = goal
-      ? goal.done
-        ? `${t('claim')}: ${t(`goal_${goal.def.id}`, { n: goal.target })}`
-        : `${t(`goal_${goal.def.id}`, { n: goal.target })}  ${formatNumber(goal.value)}/${formatNumber(goal.target)}`
-      : t('progress');
-    const key = `${text}|${count}|${goal?.value}`;
+    const text = goal ? t(`goal_${goal.def.id}`, { n: goal.target }) : t('progress');
+    const counter = goal ? (goal.done ? t('claim') : `${formatNumber(goal.value)}/${formatNumber(goal.target)}`) : '';
+    const key = `${text}|${counter}|${count}`;
     if (key === this.shown) return;
     this.shown = key;
     this.label.setText(text);
-    // Fit long texts
-    this.label.setScale(Math.min(1, (this.chipWidth - 80) / Math.max(1, this.label.width)));
-    this.label.x = 12;
+    // Fit long texts (never below 80 % = 14 px)
+    this.label.setScale(Math.max(0.8, Math.min(1, (this.chipWidth - 76) / Math.max(1, this.label.width))));
+    this.label.x = 16;
+    this.count.setText(counter).setVisible(counter !== '');
     const ratio = goal ? Math.min(1, goal.value / goal.target) : 1;
-    this.fill.setPosition(-this.chipWidth / 2 + 34, HEIGHT / 2 - 6).setSize(Math.max(0, (this.chipWidth - 68) * ratio), 5);
+    this.fill.setPosition(-this.chipWidth / 2 + 14 + 2, BAR_Y).setSize(Math.max(0, (this.chipWidth - 32) * ratio), 12);
     this.fill.setFillStyle(goal?.done ? PALETTE.gold : PALETTE.clover);
     this.badge.setVisible(count > 0);
     this.badgeText.setText(String(count));

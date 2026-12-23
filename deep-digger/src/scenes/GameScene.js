@@ -29,6 +29,7 @@ import { audio } from '../systems/AudioManager.js';
 import { PlatformSDK } from '../systems/PlatformSDK.js';
 import { ProgressBar } from '../ui/ProgressBar.js';
 import { showAdOffer } from '../ui/AdOffer.js';
+import { popups } from '../ui/PopupQueue.js';
 import { floatText } from '../ui/FloatingText.js';
 import { Effects } from '../ui/Effects.js';
 import { formatNumber } from '../ui/format.js';
@@ -121,6 +122,7 @@ export class GameScene extends Phaser.Scene {
     this.holdPointer = null; // pointer that is holding the rock (charged strike / drill)
     this.chargeRing = this.add.image(0, 0, 'ring').setTint(PALETTE.gold).setDepth(30).setVisible(false);
     this.input.on('pointerup', this.onPointerUp, this);
+    this.busyUntil = 0; // popups wait while a rock breaks or a layer / world changes (see isBusy)
     this.events.once('shutdown', () => this.input.off('pointerup', this.onPointerUp, this));
     economy.on('abilityCombo', this.onAbilityCombo, this);
     this.events.once('shutdown', () => economy.off('abilityCombo', this.onAbilityCombo, this));
@@ -181,9 +183,11 @@ export class GameScene extends Phaser.Scene {
       this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, 90);
       this.showBanner(t('welcomeTo'), worldName(economy.world), t('antimatterGained', { n: formatNumber(data.gained) }));
       // Fresh antimatter → straight to the tree
-      this.time.delayedCall(2600, () => {
+      this.busyUntil = this.time.now + 3000;
+      popups.request('reward', () => {
         const ui = this.scene.get('UIScene');
-        if (ui && ui.sys.isActive() && !ui.windowOpen()) ui.openTree();
+        if (ui && ui.sys.isActive()) ui.openTree();
+        return null; // the tree is a scene, not a window
       });
     }
   }
@@ -730,7 +734,13 @@ export class GameScene extends Phaser.Scene {
 
   // The Economy reports: block(s) broken → remember the reward for the effect,
   // maybe a treasure chest appears
+  // Something is going on that a popup must not interrupt (rock breaking, layer / world change)
+  isBusy() {
+    return this.time.now < this.busyUntil || Boolean(this.rock?.emerging);
+  }
+
   onBlockDestroyed({ reward, lucky, golden }) {
+    this.busyUntil = Math.max(this.busyUntil, this.time.now + 700);
     this.pendingReward += reward;
     this.pendingLucky = this.pendingLucky || lucky;
     this.pendingGolden = this.pendingGolden || golden;
@@ -856,6 +866,7 @@ export class GameScene extends Phaser.Scene {
   // One layer deeper: colors change, layers rush upwards
   // (as if falling down), new rock, big banner
   onLayerChanged(layer) {
+    this.busyUntil = this.time.now + 2200;
     // A new layer is the natural "level done" break → maybe a midgame ad (paced in PlatformSDK)
     this.time.delayedCall(2500, () => {
       const ui = this.scene.get('UIScene');
@@ -1122,7 +1133,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.resize(w, h);
 
     const layout = getGameLayout(w, h);
-    this.textCeiling = layout.layerBarY + 66; // rising texts end below the layer and XP bars
+    this.textCeiling = layout.layerBarY + 88; // rising texts end below the layer and XP bars
     this.rock.setPosition(layout.rockX, layout.rockY).setScale(layout.rockScale);
     this.shaft.resize(layout.rockX, layout.rockY, w, h);
     if (this.bgRays) this.bgRays.setPosition(layout.rockX, layout.rockY).setScale(layout.landscape ? 3.6 : 2.8);

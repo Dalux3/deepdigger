@@ -11,7 +11,8 @@ import { showOfflinePopup } from '../ui/OfflinePopup.js';
 import { showUpdateGift } from '../ui/UpdateGift.js';
 import { takePendingOffline } from '../systems/GameState.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
-import { showFlashWarning } from '../ui/FlashWarning.js';
+import { showFlashBar } from '../ui/FlashWarning.js';
+import { popups } from '../ui/PopupQueue.js';
 import { showDailyReward } from '../ui/DailyReward.js';
 import { showWhatsNew } from '../ui/WhatsNew.js';
 import { Shaft } from '../objects/Shaft.js';
@@ -40,30 +41,19 @@ export class MenuScene extends Phaser.Scene {
     // Show the offline income since the last visit
     // On the very first start: notice for photosensitive players (then the offline window),
     // then the daily reward
+    // The windows wait in the PopupQueue for a calm moment (see ui/PopupQueue.js).
+    // Order: antimatter gift of old saves, comeback gift + news, offline income, daily reward
     const offline = takePendingOffline();
-    const showOffline = () => {
-      const modal = offline && showOfflinePopup(this, offline);
-      if (modal) modal.root.once('destroy', () => showDailyReward(this));
-      else showDailyReward(this);
-    };
-    // Saves from before the big update first get the news (and their antimatter gift)
-    const start = () => {
-      const gift = showUpdateGift(this, () => this.openTree());
-      // Comeback gift and "What's new" (one window after the other), then the offline window
-      const news = () => {
-        const modal = showWhatsNew(this);
-        if (modal) modal.root.once('destroy', news);
-        else showOffline();
-      };
-      if (gift) gift.root.once('destroy', news);
-      else news();
-    };
-    if (!flashSettings.warningSeen) showFlashWarning(this, start);
-    else start();
+    popups.request('reward', (scene) => showUpdateGift(scene, () => scene.openTree()));
+    popups.request('reward', (scene) => showWhatsNew(scene), { again: true });
+    if (offline) popups.request('reward', (scene) => showOfflinePopup(scene, offline));
+    popups.request('reward', (scene) => showDailyReward(scene));
+    if (!flashSettings.warningSeen) showFlashBar(this);
   }
 
   update(time, delta) {
     this.shaft.update(delta / 1000);
+    popups.update(this);
   }
 
   openTree() {

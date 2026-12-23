@@ -15,17 +15,21 @@ export const GOALS = [
   { id: 'chests', kind: 'stat', stat: 'chests', target: 1, reward: { coins: 20, shards: 3 } },
   { id: 'weakHits', kind: 'stat', stat: 'weakHits', target: 1, reward: { coins: 25, spins: 1 } },
   { id: 'layer2', kind: 'value', value: 'layer', target: 2, reward: { coins: 40, shards: 5, spins: 1 } },
-  { id: 'slotSpins', kind: 'stat', stat: 'slotSpins', target: 1, reward: { coins: 30, shards: 4 } },
+  { id: 'layer4', kind: 'value', value: 'layer', target: 4, reward: { coins: 30, shards: 4 } },
   { id: 'maxCombo', kind: 'value', value: 'maxCombo', target: 10, reward: { coins: 40, spins: 1 } },
   { id: 'layer5', kind: 'value', value: 'layer', target: 5, reward: { coins: 60, shards: 8, spins: 2 } },
-  { id: 'enchant', kind: 'value', value: 'enchants', target: 1, reward: { coins: 60, shards: 10 } },
-  { id: 'trades', kind: 'stat', stat: 'trades', target: 1, reward: { coins: 60, spins: 1 } },
+  { id: 'abilities', kind: 'stat', stat: 'abilities', target: 3, reward: { coins: 60, shards: 10 } },
+  { id: 'golden', kind: 'stat', stat: 'golden', target: 1, reward: { coins: 60, spins: 1 } },
   { id: 'crits', kind: 'stat', stat: 'crits', target: 25, reward: { coins: 80, shards: 12 } },
   { id: 'layer10', kind: 'value', value: 'layer', target: 10, reward: { coins: 100, shards: 15, spins: 2 } },
   { id: 'bosses', kind: 'stat', stat: 'bosses', target: 1, reward: { coins: 150, shards: 25, levels: 2 } },
   { id: 'core', kind: 'value', value: 'layer', target: 24, reward: { coins: 200, shards: 30, spins: 3 } },
   { id: 'world', kind: 'value', value: 'world', target: 1, reward: { coins: 300, shards: 40, spins: 3, levels: 3 } },
   { id: 'tree', kind: 'value', value: 'treeSpent', target: 1, reward: { coins: 300, shards: 50, spins: 3 } },
+  // Appended (the chain is saved as a count): these need the slot machine, forge and market
+  { id: 'slotSpins', kind: 'stat', stat: 'slotSpins', target: 1, reward: { coins: 30, shards: 4 } },
+  { id: 'enchant', kind: 'value', value: 'enchants', target: 1, reward: { coins: 60, shards: 10 } },
+  { id: 'trades', kind: 'stat', stat: 'trades', target: 1, reward: { coins: 60, spins: 1 } },
 ];
 
 // --- Achievements: families with tiers. Every tier is claimed on its own. ---
@@ -128,6 +132,16 @@ export const UPDATE = { version: 2, reward: { coins: 60, shards: 40, spins: 5, l
 // Players away this many days get a comeback gift
 export const COMEBACK = { days: 7, reward: { coins: 150, shards: 60, spins: 5, antimatter: 2 } };
 
-// --- Buttons appear step by step: blocks broken (all time) until the button shows up ---
-// Players who are further along (new world, antimatter, old saves) see everything at once.
-export const UNLOCKS = { pickaxe: 12, abilities: 25, boost: 60, market: 80, forge: 120 };
+// --- Buttons appear step by step (unlock waves) ---
+//   blocks: blocks broken (all time), layers: layers dug in total, world: the first world change
+// An unlocked button stays unlocked (saved in meta.unlocked). Old saves keep what they had (SaveManager.migrate).
+export const UNLOCKS = {
+  pickaxe: { blocks: 12 },
+  abilities: { layers: 1 }, // after the first layer
+  slot: { layers: 3 }, // after layer 3
+  boost: { blocks: 60 },
+  market: { world: 1 }, // after the first world change
+  forge: { world: 1 },
+};
+// What old saves (before the unlock waves) already had: the slot machine was always there
+export const LEGACY_UNLOCKS = { pickaxe: 12, abilities: 25, slot: 0, boost: 60, market: 80, forge: 120 };

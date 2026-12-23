@@ -1,8 +1,8 @@
 // Tutorial.js – Short guide for new players (the first ~30 seconds).
 // A bouncing arrow with a speech bubble shows what to do next:
-//   step 0: "Tap the rock!"            → until the first block breaks
+//   step 0: "Tap the rock!"            → below the rock (never over the top displays), until 10 taps
 //   step 1: "Buy your first upgrade!"  → as soon as you can afford the pickaxe
-//   step 2: "Hire a helper"            → as soon as you can afford the mole
+//   step 2: "Helpers dig for you"      → after 30 taps, arrow to the Mole
 //   step 3: done
 // The progress is in economy.tutorialStep and gets saved.
 
@@ -10,8 +10,11 @@ import { PALETTE, css } from '../art/palette.js';
 import { t, FONT_FAMILY } from '../config/texts.js';
 import { economy } from '../systems/Economy.js';
 import { viewSize } from './helpers.js';
+import { getGameLayout } from './layout.js';
 
 export const TUTORIAL_DONE = 3;
+const ARROW_SCALE = 0.7;
+const ARROW_LENGTH = 96 * ARROW_SCALE;
 
 export class Tutorial {
   // uiScene: arrow and speech bubble are drawn here (lies on top of everything)
@@ -65,23 +68,66 @@ export class Tutorial {
       this.bubble.setVisible(false);
       return;
     }
-
-    this.arrow.setVisible(true).setPosition(target.x, target.y - 8 + this.bounce.offset);
-    // Glow shifted down a bit, so it shines all around the arrow tip
-    this.arrowGlow.setVisible(true).setPosition(target.x, target.y - 8 + this.bounce.offset + 10);
     this.setMessage(target.message);
+    const view = viewSize(this.scene);
+    const bounce = this.bounce.offset;
+    // arrow: tip position + angle (0 = points down); bubble: center
+    let tip;
+    let angle = 0;
+    let bubble;
+    if (target.around) {
+      ({ tip, angle, bubble } = this.placeAround(target.around, view));
+    } else {
+      // Above the target, arrow pointing down
+      const halfWidth = this.bubbleWidth / 2;
+      tip = { x: target.x, y: target.y };
+      bubble = {
+        x: Phaser.Math.Clamp(target.x, halfWidth + 26, view.width - halfWidth - 26),
+        y: Math.max(this.bubbleHeight / 2 + 26, target.y - 96 - this.bubbleHeight / 2),
+      };
+    }
+    // The arrow bounces towards its target (the direction depends on where it points)
+    const rad = Phaser.Math.DegToRad(angle);
+    const bx = -Math.sin(rad) * bounce; // bounce.offset is negative (away from the target)
+    const by = Math.cos(rad) * bounce;
+    this.arrow.setVisible(true).setScale(ARROW_SCALE).setAngle(angle).setPosition(tip.x + bx + 8 * Math.sin(rad), tip.y - 8 * Math.cos(rad) + by);
+    // Glow slightly bigger and shifted back, so it shines all around the arrow
+    this.arrowGlow.setVisible(true).setScale(ARROW_SCALE * 1.25).setAngle(angle).setPosition(tip.x + bx - 2 * Math.sin(rad), tip.y + 2 * Math.cos(rad) + by);
+    this.bubble.setVisible(true).setPosition(bubble.x, bubble.y + (target.around ? 0 : bounce));
+  }
 
-    // Speech bubble above the arrow, but always fully on screen
-    const halfWidth = this.bubbleWidth / 2;
-    const x = Phaser.Math.Clamp(target.x, halfWidth + 26, viewSize(this.scene).width - halfWidth - 26);
-    const y = Math.max(this.bubbleHeight / 2 + 26, target.y - 96 - this.bubbleHeight / 2 + this.bounce.offset);
-    this.bubble.setVisible(true).setPosition(x, y);
+  // Next to the rock, where nothing else is: right, left, below, or (small screens) over its lower part.
+  // Returns { tip, angle, bubble }: arrow tip, arrow angle (0 = down, 90 = left, -90 = right, 180 = up), bubble center.
+  placeAround({ x, y, r }, view) {
+    const layout = getGameLayout(view.width, view.height);
+    const bw = this.bubbleWidth;
+    const bh = this.bubbleHeight;
+    const len = ARROW_LENGTH + 6;
+    const area = {
+      left: layout.landscape ? 8 : layout.gridCell(1, 0).x + 44,
+      right: layout.playWidth - 8,
+      top: layout.layerBarY + 100, // below the layer bar, XP row and goal chip
+      bottom: layout.landscape ? view.height - 90 : layout.shop.y - 48, // above the button row / the shop (and the rock's HP bar)
+    };
+    const fits = (b) => b.x - bw / 2 >= area.left && b.x + bw / 2 <= area.right && b.y - bh / 2 >= area.top && b.y + bh / 2 <= area.bottom;
+    const options = [
+      { angle: 90, tip: { x: x + r, y }, bubble: (tip) => ({ x: tip.x + len + bw / 2, y: tip.y }) },
+      { angle: -90, tip: { x: x - r, y }, bubble: (tip) => ({ x: tip.x - len - bw / 2, y: tip.y }) },
+      { angle: 180, tip: { x, y: y + r }, bubble: (tip) => ({ x: tip.x, y: tip.y + len + bh / 2 }) },
+    ];
+    for (const option of options) {
+      const bubble = option.bubble(option.tip);
+      if (fits(bubble)) return { tip: option.tip, angle: option.angle, bubble };
+    }
+    const tip = { x, y: y - r * 0.2 };
+    const bubble = { x, y: Math.min(tip.y + len + bh / 2, area.bottom - bh / 2) };
+    return { tip, angle: 180, bubble };
   }
 
   // To the next step as soon as the player has done the task
   advance() {
     const step = economy.tutorialStep;
-    if (step === 0 && economy.blocksDestroyed > 0) economy.tutorialStep = 1;
+    if (step === 0 && (economy.blocksDestroyed > 0 || economy.statCount('taps') >= 10)) economy.tutorialStep = 1;
     if (step === 1 && (economy.levels.pickaxe > 0 || economy.levels.mole > 0)) economy.tutorialStep = 2;
     if (step === 2 && economy.levels.mole > 0) economy.tutorialStep = TUTORIAL_DONE;
   }
@@ -94,12 +140,15 @@ export class Tutorial {
     if (step === 0) {
       const rock = this.scene.scene.get('GameScene').rock;
       if (!rock) return null;
-      return { x: rock.x, y: rock.y - 120, message: t('tutTap') };
+      const landscape = viewSize(this.scene).width > viewSize(this.scene).height;
+      return { around: { x: rock.x, y: rock.y, r: landscape ? 118 : 88 }, message: t('tutTap') };
     }
 
-    // Steps 1 and 2: point at the shop's buy button as soon as you can afford it
+    // Step 1: point at the shop's buy button as soon as you can afford it
+    // Step 2: after 30 taps point at the Mole ("helpers dig for you")
+    if (step === 1 && economy.coins < economy.costOf('pickaxe')) return null;
+    if (step === 2 && economy.statCount('taps') < 30) return null;
     const id = step === 1 ? 'pickaxe' : 'mole';
-    if (economy.coins < economy.costOf(id)) return null;
     const position = this.scene.shop.buttonPosition(id);
     if (!position) return null;
     return { x: position.x, y: position.y - 26, message: step === 1 ? t('tutBuy') : t('tutHelper') };

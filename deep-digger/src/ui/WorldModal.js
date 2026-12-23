@@ -112,6 +112,7 @@ export function showWorldModal(scene, { onKeep, onEnter }) {
     colorDark: PALETTE.laserDark,
   });
   panel.add([keep, enter]);
+  modal.dismiss = () => modal.close(onKeep); // X, Escape and a tap outside never start a new world
 
   return modal;
 }
