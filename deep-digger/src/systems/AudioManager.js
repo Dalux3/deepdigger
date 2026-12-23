@@ -138,6 +138,15 @@ class AudioManager {
     this.tone({ freq: 2600, type: 'sine', duration: 0.18, volume: 0.07, delay: 0.03 });
   }
 
+  // Weak spot hit: a clear bell "ding" (higher and longer when it was PERFECT)
+  ding(perfect = false) {
+    if (!this.ready('ding', 80)) return;
+    const base = perfect ? 1568 : 1175;
+    this.tone({ freq: base, type: 'sine', duration: 0.5, volume: 0.16 });
+    this.tone({ freq: base * 2.01, type: 'sine', duration: 0.32, volume: 0.07 });
+    this.tone({ freq: base * 3.02, type: 'triangle', duration: 0.18, volume: 0.03, delay: 0.01 });
+  }
+
   // Combo milestone (10, 25, 50 …): fast rising arpeggio
   combo(level) {
     const notes = level >= 50 ? [523, 659, 784, 1047, 1319, 1568] : level >= 25 ? [523, 659, 784, 1047, 1319] : [523, 659, 784, 1047];

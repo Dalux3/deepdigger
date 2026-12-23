@@ -33,6 +33,7 @@ import * as Forge from '../systems/Forge.js';
 import { floatText } from '../ui/FloatingText.js';
 import { formatDuration } from '../ui/format.js';
 import { GoalChip } from '../ui/GoalChip.js';
+import { DepthGauge } from '../ui/DepthGauge.js';
 import { showProgress } from '../ui/ProgressModal.js';
 import * as Progress from '../systems/Progress.js';
 import { currentEvent } from '../systems/Calendar.js';
@@ -294,6 +295,7 @@ export class UIScene extends Phaser.Scene {
 
     // Next goal under the XP row; tapping opens the progress window (or claims a finished goal)
     this.goalChip = new GoalChip(this, (done) => this.onGoalTap(done));
+    this.depthGauge = new DepthGauge(this);
     this.unlockState = '';
     Progress.refreshQuests(economy);
 
@@ -370,6 +372,7 @@ export class UIScene extends Phaser.Scene {
       this.chipAt = time;
       Progress.refreshQuests(economy); // new day or week → new quests
       this.goalChip.refresh();
+      this.depthGauge.refresh();
     }
     if (this.dirty && time - this.lastRefresh >= REFRESH_INTERVAL) {
       this.refresh();
@@ -810,8 +813,9 @@ export class UIScene extends Phaser.Scene {
         button.setButtonSize(width, 60).setPosition(cursor + width / 2, layout.menuButton.y);
         cursor += width + 16;
       }
-      this.slotButton.setButtonSize(84, 76).setPosition(70, layout.rockY - 40);
-      this.treeButton.setButtonSize(84, 76).setPosition(70, layout.rockY + 52);
+      this.slotButton.setButtonSize(84, 76).setPosition(112, layout.rockY - 40);
+      this.treeButton.setButtonSize(84, 76).setPosition(112, layout.rockY + 52);
+      this.depthGauge.place('left', 22, layout.layerBarY + 120, layout.rockY + 150);
       // Right of the rock: abilities and market
       [quakeButton, overdriveButton, this.marketButton]
         .filter((button) => button.visible)
@@ -829,6 +833,7 @@ export class UIScene extends Phaser.Scene {
       this.forgeButton.setLabel('').setButtonSize(GRID_BUTTON, GRID_BUTTON, 46); // icon only – "Forge" doesn't fit in a square
       // Portrait: antimatter tree top right of the rock
       this.treeButton.setButtonSize(GRID_BUTTON, GRID_BUTTON, 52).setPosition(w - 16 - GRID_BUTTON / 2, 262);
+      this.depthGauge.place('right', w - 14, 330, layout.rockY + 120);
     }
     corner(this.treeAlert, this.treeButton, 4);
     // Badges always at the top right corner of their button

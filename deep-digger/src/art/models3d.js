@@ -304,15 +304,28 @@ function faceColors(geometry, shades, random) {
   return geometry;
 }
 
+// How the rock looks per group of layers (art/backdrops.js GROUPS). Default = the classic boulder.
+//   cuts: flat cuts (more = rounder, less limit = more angular), noise: lumpiness, size: x/y/z, detail: mesh detail
+const SHAPES = {
+  default: { cuts: 8, limit: 0.82, spread: 0.05, noise: 0.1, size: [150, 138, 130], detail: 1 },
+  dirt: { cuts: 5, limit: 0.9, spread: 0.04, noise: 0.2, size: [150, 120, 135], detail: 1 }, // soft clump
+  stone: { cuts: 6, limit: 0.72, spread: 0.04, noise: 0.03, size: [146, 130, 128], detail: 1 }, // granite block
+  ore: { cuts: 11, limit: 0.8, spread: 0.05, noise: 0.08, size: [150, 138, 130], detail: 1 }, // coal chunk
+  crystal: { cuts: 12, limit: 0.85, spread: 0.04, noise: 0.05, size: [146, 140, 130], detail: 1 }, // geode
+  lava: { cuts: 8, limit: 0.78, spread: 0.06, noise: 0.14, size: [150, 134, 130], detail: 1 },
+  core: { cuts: 0, limit: 1, spread: 0, noise: 0.02, size: [140, 140, 140], detail: 2 }, // smooth orb
+};
+
 // Angular boulder: few big facets on an even, round outline (no dents or bulges)
-function boulderGeometry(random) {
-  const geometry = new T.IcosahedronGeometry(1, 1);
+function boulderGeometry(random, shape = 'default') {
+  const { cuts: cutCount, limit, spread, noise, size, detail } = SHAPES[shape] ?? SHAPES.default;
+  const geometry = new T.IcosahedronGeometry(1, detail);
   // flat cuts spread evenly over the ball → hard corners without deforming it
   const turn = new T.Euler(random() * 6, random() * 6, random() * 6);
-  const cuts = Array.from({ length: 8 }, (unused, i) => {
-    const y = 1 - ((i + 0.5) / 8) * 2;
+  const cuts = Array.from({ length: cutCount }, (unused, i) => {
+    const y = 1 - ((i + 0.5) / cutCount) * 2;
     const r = Math.sqrt(1 - y * y);
-    return { at: new T.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r).applyEuler(turn), limit: 0.82 + random() * 0.05 };
+    return { at: new T.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r).applyEuler(turn), limit: limit + random() * spread };
   });
   const position = geometry.attributes.position;
   const done = new Map(); // shared corners move together
@@ -322,12 +335,12 @@ function boulderGeometry(random) {
     const key = `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}`;
     if (!done.has(key)) {
       const q = p.clone();
-      q.multiplyScalar(1 + (random() - 0.5) * 0.1);
+      q.multiplyScalar(1 + (random() - 0.5) * noise);
       for (const cut of cuts) {
         const over = q.dot(cut.at) - cut.limit;
         if (over > 0) q.addScaledVector(cut.at, -over);
       }
-      done.set(key, q.multiply(new T.Vector3(150, 138, 130)));
+      done.set(key, q.multiply(new T.Vector3(...size)));
     }
     const q = done.get(key);
     position.setXYZ(i, q.x, q.y, q.z);
@@ -346,7 +359,7 @@ function boulderGeometry(random) {
 }
 
 // outline = which corners of the picture the ores sit at; spots = [x, y, size] in picture pixels
-export function createRock3d(spots, colors, deco, seed) {
+export function createRock3d(spots, colors, deco, seed, shape = 'default') {
   const random = seeded(seed);
   const { width, height } = ROCK_VIEW;
   const scene = new T.Scene();
@@ -376,7 +389,7 @@ export function createRock3d(spots, colors, deco, seed) {
   const rock = new T.Group();
   scene.add(rock);
   const stoneShades = [colors.rock, colors.rock, mix(colors.rock, colors.rockLight, 0.55), mix(colors.rock, colors.rockDark, 0.45)];
-  const body = outlined(new T.Mesh(faceColors(boulderGeometry(random), stoneShades, random), stoneMaterial), 1.045);
+  const body = outlined(new T.Mesh(faceColors(boulderGeometry(random, shape), stoneShades, random), stoneMaterial), 1.045);
   body.add(new T.LineSegments(new T.EdgesGeometry(body.geometry, 10), lineMaterial));
   rock.add(body);
   body.updateMatrixWorld(true);
@@ -474,6 +487,27 @@ export function createRock3d(spots, colors, deco, seed) {
     decorate(22, (hit) => place(new T.Mesh(new T.OctahedronGeometry(1.5 + random() * 2.5, 0), new T.MeshBasicMaterial({ color: 0xffffff })), hit.point.clone().addScaledVector(hit.normal, 4)));
   }
 
+  // Group extras: glowing cracks (lava), a glowing ring (core orb), crystals on top (geode)
+  if (shape === 'lava') {
+    decorate(8, (hit) => {
+      const strip = lie(new T.Mesh(new T.PlaneGeometry(16 + random() * 34, 3.5), new T.MeshBasicMaterial({ color: random() < 0.5 ? 0xff7a2b : 0xffc060 })), hit, 2);
+      strip.rotateZ(random() * 3.14);
+    });
+  } else if (shape === 'core') {
+    const ring = new T.Mesh(new T.TorusGeometry(142, 4.5, 6, 28), new T.MeshBasicMaterial({ color: colors.oreLight }));
+    ring.rotation.set(1.25, 0.3, 0.2);
+    rock.add(ring);
+    attached.push({ mesh: ring, direction: new T.Vector3(0, 0, 1) });
+  } else if (shape === 'crystal') {
+    decorate(5, (hit) => {
+      const spike = new T.Mesh(new T.OctahedronGeometry(13 + random() * 8, 0), oreMaterials[1]);
+      outlined(spike, 1.18);
+      spike.scale.set(0.6, 1.7, 0.6);
+      spike.quaternion.setFromUnitVectors(up, hit.normal);
+      place(spike, hit.point.clone().addScaledVector(hit.normal, 8));
+    });
+  }
+
   const size = [width * 2, height * 2]; // rendered twice as big → smooth edges
   const render = (target) => {
     const canvas = renderer.domElement;
@@ -547,7 +581,7 @@ export function createRock3d(spots, colors, deco, seed) {
           else piece.edges.set(id, [a, b]);
         }
       }
-      const inner = mix(colors.rockDark, colors.rockLight, 0.25);
+      const inner = shape === 'crystal' ? mix(colors.ore, colors.oreLight, 0.45) : shape === 'lava' ? 0xff7a2b : mix(colors.rockDark, colors.rockLight, 0.25);
       const core = [0, 0, 0];
 
       const pieces = [];

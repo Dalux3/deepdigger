@@ -18,3 +18,24 @@ Where the brief was unclear, the most conservative option was taken. One line ea
 ## Package B – tutorial
 - The bubble sits right, left or below the rock, whichever is free (never over the top displays). On a phone in portrait nothing is free next to the rock, so it sits over its lower part.
 - Step 0 ends after 10 taps (or the first broken block). The "Helpers dig for you" arrow to the Mole comes after 30 taps.
+
+## Package C – deeper world
+- **The backgrounds sit on top of the existing 3D shaft** instead of replacing it: the shaft stays as the frame, each rock group (dirt, stone, ore, crystal, lava, core) adds its own wall painting, light cone, two parallax layers and dust. Less risk than rebuilding the scene, same look in every world.
+- **Depth meters:** 25 m per layer, the gauge shows the position inside the 24-layer world. Groups change every 4 layers.
+- **Rock shapes** differ per group (boulder, slab, geode, crystal, lava, core ring); break bursts per group last under 0.6 s. With `PERF.low` the extras (particles, parallax) are off.
+
+## Package D – active play
+- **Combo:** 10 taps within 3 s = x2 for 5 s, 25 taps within 5 s = x3. It only changes tap damage, never helpers. Tap numbers, crit colours and sound already existed and stay.
+- **Weak spots** got a glow halo (gold when perfect) and a "ding".
+
+## Package E – shop
+- **Tabs (Tools, Helpers, Luck)** appear only when more than 8 items are unlocked; helpers is the default tab.
+- **Unified icons** are copies (`shop_*`) of the old icons drawn with one outline and light; the old textures are untouched (other windows use them).
+- **"Best value"** marks the click or helper item with the most output per coin.
+
+## Package F – retention
+- **F1:** the offline window already had the big number and "Double it" (ad). Left as is.
+- **F2 Daily Deep Expedition:** started from Progress > Play (unlocks at layer 2). It swaps the current block for one tough block (about 70 s of your digging, never less than 25 plain blocks, 120 s limit). The look (4 tints) is picked by the date. Timeout has no penalty and can be retried. Breaking the block counts as a normal block. Reward: coins, shards, spins, levels, +10 % per streak day (max +100 %), 1 antimatter every 7th streak day.
+- **Streak:** finishing on day D keeps the streak if the last day was D-1 or D-2 (one missed day), otherwise it restarts at 1. Saved in `meta.expedition` (old saves load with zeros, no migration needed).
+- **F3:** the daily reward window says what tomorrow gives ("Come back tomorrow for 120 coins + 3 spins"). There are no skins in the game, so the example in the brief became coins/spins/antimatter.
+- **F4:** the menu shows "Reach the Core" with a bar; percent = current layer / core layer of the run.

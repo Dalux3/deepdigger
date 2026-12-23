@@ -142,6 +142,7 @@ export const UNLOCKS = {
   boost: { blocks: 60 },
   market: { world: 1 }, // after the first world change
   forge: { world: 1 },
+  expedition: { layers: 2 }, // Daily Deep Expedition
 };
 // What old saves (before the unlock waves) already had: the slot machine was always there
 export const LEGACY_UNLOCKS = { pickaxe: 12, abilities: 25, slot: 0, boost: 60, market: 80, forge: 120 };

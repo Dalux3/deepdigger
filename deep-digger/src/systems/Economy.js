@@ -19,9 +19,9 @@
 import { WEAK_SPOT, ABILITIES, MARKET, BALANCE, UPGRADES, FORGE, ENCHANTMENTS, PICKAXE_HEADS, HANDLES, HEAD_MASTERY, HANDLE_MASTERY, TRAINING, SLOT, DAILY } from '../config/balance.js';
 import { CORE_LAYER } from '../config/worlds.js';
 import { TREE_NODES } from '../config/tree.js';
-import { TRAITS, TRAIT_CHANCE, BOSS } from '../config/traits.js';
-import { PATH, TOOL_STATS, ACTIVITY } from '../config/active.js';
-import { discover } from './Progress.js';
+import { TRAITS, TRAIT_CHANCE, BOSS, EXPEDITION } from '../config/traits.js';
+import { PATH, TOOL_STATS, ACTIVITY, COMBO_BOOST } from '../config/active.js';
+import { discover, expeditionState, expeditionComplete } from './Progress.js';
 import { t } from '../config/texts.js';
 import { newMeta, loadMeta, saveMeta } from './MetaData.js';
 import { localDay, eventMultiplier } from './Calendar.js';
@@ -67,6 +67,8 @@ class Economy extends Phaser.Events.EventEmitter {
     // Slot machine: collected free spins and time until the next one
     this.spins = SLOT.startSpins;
     this.tapTimes = []; // timestamps of the last taps (for "per second")
+    this.comboTimes = []; // taps of the last 5 s (combo boost)
+    this.comboBoost = { mult: 1, until: 0 };
     this.adReadyAt = {}; // rewarded videos: when they are available again (timestamp in ms)
     this.spinTimer = 0;
     this.ownedHandles = ['oak']; // bought wooden handles
@@ -304,8 +306,22 @@ class Economy extends Phaser.Events.EventEmitter {
     this.emit('shieldHit', this.mod.shield);
   }
 
+  // Daily Deep Expedition: swap the current block for the extra-tough one. true = started
+  startExpedition() {
+    if (!expeditionState(this).ready || this.mod?.id === 'boss' || this.mod?.id === 'expedition') return false;
+    const plain = this.plainBlockHp;
+    const need = Math.max(plain * EXPEDITION.minFactor, (this.helperDps + this.clickDamage * 3) * EXPEDITION.targetSeconds); // ~3 taps/s
+    this.goldenBlock = false;
+    this.mod = { id: 'expedition', hp: need / plain, reward: 1, shield: 0, seconds: EXPEDITION.seconds, thaw: 0 };
+    this.blockHp = this.blockMaxHp;
+    this.emit('expeditionStart');
+    this.emit('change');
+    return true;
+  }
+
   // A special block was broken: stats, album, boss prize
   onModBroken(id, quiet) {
+    if (id === 'expedition') return this.emit('expeditionDone', expeditionComplete(this));
     this.stat(id === 'boss' ? 'bosses' : 'mutants');
     const first = discover(this, 'traits', id);
     if (id === 'boss') {
@@ -452,9 +468,40 @@ class Economy extends Phaser.Events.EventEmitter {
     return sum;
   }
 
+  // Call on every tap by the player: fast taps start / renew the combo boost. Returns the new multiplier when it went up.
+  noteComboTap(now = Date.now()) {
+    this.comboTimes.push(now);
+    while (this.comboTimes.length > 0 && now - this.comboTimes[0] > 5000) this.comboTimes.shift();
+    for (const tier of COMBO_BOOST.tiers) {
+      const taps = this.comboTimes.filter((time) => now - time <= tier.windowMs).length;
+      if (taps < tier.taps) continue;
+      const current = this.comboMultiplier(now);
+      if (tier.mult >= current) {
+        this.comboBoost = { mult: tier.mult, until: now + COMBO_BOOST.durationMs };
+        return tier.mult > current ? tier.mult : 0;
+      }
+      return 0;
+    }
+    return 0;
+  }
+
+  // ×1 normally, ×2 / ×3 while the combo boost runs
+  comboMultiplier(now = Date.now()) {
+    return now < this.comboBoost.until ? this.comboBoost.mult : 1;
+  }
+
+  // For the meter: { mult, left (1 → 0 while the boost runs), fill (progress to the next boost) }
+  comboMeter(now = Date.now()) {
+    const mult = this.comboMultiplier(now);
+    if (mult > 1) return { mult, left: (this.comboBoost.until - now) / COMBO_BOOST.durationMs, fill: 1 };
+    const tier = COMBO_BOOST.tiers[COMBO_BOOST.tiers.length - 1];
+    const taps = this.comboTimes.filter((time) => now - time <= tier.windowMs).length;
+    return { mult: 1, left: 0, fill: Math.min(1, taps / tier.taps) };
+  }
+
   // Damage per tap (× antimatter bonus × enchantment "Keen Edge" × tree × Quake)
   get clickDamage() {
-    return this.baseTapDamage * (this.abilityActive('quake') ? this.abilityPower('quake') : 1) * PATH.tap[this.meta.path] * TOOL_STATS[this.meta.tool].tap;
+    return this.baseTapDamage * (this.abilityActive('quake') ? this.abilityPower('quake') : 1) * PATH.tap[this.meta.path] * TOOL_STATS[this.meta.tool].tap * this.comboMultiplier();
   }
 
   // Without the Quake ability. "Resonance" (tree) adds a part of the helper damage to every tap.
@@ -1275,6 +1322,13 @@ class Economy extends Phaser.Events.EventEmitter {
         this.bossCooldown = BOSS.rematchSeconds;
         this.blockHp = Math.min(this.blockHp, this.blockMaxHp);
         this.emit('bossEscaped');
+      }
+    } else if (mod?.id === 'expedition') {
+      mod.seconds -= dt;
+      if (mod.seconds <= 0) {
+        this.mod = null; // no penalty, try again
+        this.blockHp = Math.min(this.blockHp, this.blockMaxHp);
+        this.emit('expeditionFailed');
       }
     } else if (mod?.id === 'lava' && Date.now() - this.lastTapAt > 1000) {
       this.blockHp = Math.min(this.blockMaxHp, this.blockHp + this.blockMaxHp * TRAITS.lava.regenPerSecond * dt);

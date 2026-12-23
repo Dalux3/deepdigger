@@ -1,7 +1,7 @@
 // Run: node tests/polish.test.mjs  (popup rules, unlock waves, save migration 1 → 2)
 import assert from 'node:assert/strict';
 
-globalThis.Phaser = { Events: { EventEmitter: class { emit() {} } } };
+globalThis.Phaser = { Events: { EventEmitter: class { emit() {} } }, GameObjects: { Container: class {} } };
 const { popups, openModals, IDLE_MS } = await import('../src/ui/PopupQueue.js');
 const { economy } = await import('../src/systems/Economy.js');
 const P = await import('../src/systems/Progress.js');
@@ -134,4 +134,90 @@ const { migrate, SAVE_VERSION } = await import('../src/systems/SaveManager.js');
   assert.deepEqual(same.meta.unlocked, { forge: 1 });
   assert.equal(migrate(null), null);
 }
+// --- Combo boost ---
+{
+  economy.reset();
+  let now = 5_000_000;
+  for (let i = 0; i < 9; i++) {
+    assert.equal(economy.noteComboTap(now), 0);
+    now += 200;
+  }
+  assert.equal(economy.comboMultiplier(now), 1);
+  assert.equal(economy.noteComboTap(now), 2, '10 taps within 3 s = x2');
+  assert.equal(economy.comboMultiplier(now + 4900), 2);
+  assert.equal(economy.comboMultiplier(now + 5100), 1, 'ends after 5 s');
+  // 25 taps within 5 s = x3 (10 taps / 3 s are not enough to reach it before)
+  economy.reset();
+  now = 9_000_000;
+  let top = 0;
+  for (let i = 0; i < 25; i++) {
+    top = Math.max(top, economy.noteComboTap(now));
+    now += 190;
+  }
+  assert.equal(economy.comboMultiplier(now), 3);
+  assert.ok(economy.comboMeter(now).left > 0.9);
+  const idle = economy.comboMeter(now + 20000);
+  assert.deepEqual([idle.mult, idle.fill], [1, 0]);
+  // the boost raises the tap damage only
+  economy.reset();
+  const plain = economy.clickDamage;
+  economy.comboBoost = { mult: 2, until: Date.now() + 5000 };
+  assert.equal(economy.clickDamage, plain * 2);
+}
+
+// --- Depth gauge ---
+{
+  const { depthInfo, METERS_PER_LAYER } = await import('../src/ui/DepthGauge.js');
+  const a = depthInfo(0, 0);
+  assert.equal(a.meters, 0);
+  assert.equal(a.next, 'stone');
+  assert.equal(a.nextMeters, 4 * METERS_PER_LAYER);
+  const b = depthInfo(5, 0.68); // 5.68 layers
+  assert.equal(b.meters, Math.floor(5.68 * METERS_PER_LAYER));
+  assert.equal(b.next, 'ore');
+  assert.equal(b.nextMeters, Math.ceil((8 - 5.68) * METERS_PER_LAYER));
+  assert.equal(depthInfo(23, 0.5).next, null);
+}
+// --- Daily Deep Expedition ---
+{
+  const { loadMeta } = await import('../src/systems/MetaData.js');
+  const meta = loadMeta({ expedition: { last: 'x', streak: -3 } });
+  assert.deepEqual(meta.expedition, { last: 0, streak: 0, best: 0 }); // broken values fall back
+  assert.deepEqual(loadMeta({}).expedition, { last: 0, streak: 0, best: 0 }); // old save without the field
+  economy.reset();
+  const day = 20000;
+  const x = economy.meta.expedition;
+  assert.equal(P.expeditionState(economy, day).ready, true);
+  assert.equal(P.expeditionState(economy, day).streak, 0);
+  assert.equal(P.expeditionComplete(economy, day).streak, 1);
+  assert.equal(P.expeditionComplete(economy, day), null); // once per day
+  assert.equal(P.expeditionState(economy, day).ready, false);
+  // next day: streak 2; skipping one day keeps it and counts on; skipping two resets
+  assert.equal(P.expeditionComplete(economy, day + 1).streak, 2);
+  assert.equal(P.expeditionState(economy, day + 2).streak, 2); // still shown after a missed day...
+  assert.equal(P.expeditionComplete(economy, day + 3).streak, 3); // ...one missed day (day+2) keeps it
+  assert.equal(P.expeditionState(economy, day + 6).streak, 0); // two missed days: gone
+  assert.equal(P.expeditionComplete(economy, day + 6).streak, 1);
+  assert.equal(x.best, 3);
+  // reward grows with the streak, antimatter on every 7th day
+  assert.ok(P.expeditionReward(5).coins > P.expeditionReward(1).coins);
+  assert.equal(P.expeditionReward(7).antimatter, 1);
+  assert.equal(P.expeditionReward(6).antimatter, 0);
+  // block: tough, times out without penalty, break completes
+  economy.reset();
+  const before = economy.meta.expedition.last;
+  assert.equal(economy.startExpedition(), true);
+  assert.equal(economy.startExpedition(), false); // already running
+  assert.ok(economy.blockMaxHp >= economy.plainBlockHp * 25);
+  economy.updateMod(121);
+  assert.equal(economy.mod, null);
+  assert.equal(economy.meta.expedition.last, before);
+  assert.equal(economy.startExpedition(), true);
+  const coins = economy.coins;
+  economy.damageBlock(economy.blockMaxHp * 1.01);
+  assert.notEqual(economy.meta.expedition.last, before);
+  assert.ok(economy.coins > coins);
+  assert.equal(economy.startExpedition(), false); // done today
+}
+
 console.log('polish tests passed');

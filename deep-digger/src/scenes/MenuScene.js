@@ -16,7 +16,7 @@ import { popups } from '../ui/PopupQueue.js';
 import { showDailyReward } from '../ui/DailyReward.js';
 import { showWhatsNew } from '../ui/WhatsNew.js';
 import { Shaft } from '../objects/Shaft.js';
-import { layerDef } from '../config/worlds.js';
+import { layerDef, CORE_LAYER } from '../config/worlds.js';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -34,6 +34,7 @@ export class MenuScene extends Phaser.Scene {
     this.createTitle();
     this.createRockArt();
     this.createButtons();
+    this.createGoal();
 
     // Set positions for portrait/landscape
     onResize(this, (w, h) => this.layout(w, h));
@@ -149,6 +150,16 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
+  // Long-term goal under the buttons: how far down the way to the core is
+  createGoal() {
+    const percent = Math.min(100, Math.floor((economy.layer / CORE_LAYER) * 100));
+    const text = (y, size, label, color) =>
+      this.add.text(0, y, label, { fontFamily: TITLE_FONT, fontSize: `${size}px`, color: css(color), stroke: css(PALETTE.outline), strokeThickness: 5 }).setOrigin(0.5);
+    const back = this.add.rectangle(0, 18, 300, 18, PALETTE.barBack).setStrokeStyle(3, PALETTE.outline);
+    const fill = this.add.rectangle(-150, 18, Math.max(6, 300 * percent / 100), 12, PALETTE.gold).setOrigin(0, 0.5);
+    this.goal = this.add.container(0, 0, [text(-8, 26, t('goalLong'), PALETTE.textLight), back, fill, text(18, 14, `${percent}%`, PALETTE.textLight)]);
+  }
+
   createButtons() {
     const size = { width: 300, height: 92, fontSize: 46 };
 
@@ -185,6 +196,7 @@ export class MenuScene extends Phaser.Scene {
       this.rockArt.setPosition(cx - 20, h * 0.63).setScale(1);
       this.shaft.resize(cx - 20, h * 0.63, w, h);
       this.buttons.forEach((btn, i) => btn.setPosition(w * 0.8, h * (0.31 + i * 0.185)));
+      this.goal.setPosition(w * 0.8, h * 0.895);
     } else {
       // Portrait: title on top, rock below, buttons stacked at the bottom
       const cx = w / 2;
@@ -193,6 +205,7 @@ export class MenuScene extends Phaser.Scene {
       this.rockArt.setPosition(cx - 20, h * 0.38).setScale(1.05);
       this.shaft.resize(cx - 20, h * 0.38, w, h);
       this.buttons.forEach((btn, i) => btn.setPosition(cx, h * (0.65 + i * 0.1)));
+      this.goal.setPosition(cx, h * 0.945);
     }
   }
 }

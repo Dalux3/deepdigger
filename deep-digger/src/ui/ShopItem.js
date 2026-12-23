@@ -11,6 +11,7 @@ import { Button } from './Button.js';
 import { formatNumber, formatPrice } from './format.js';
 import { floatText } from './FloatingText.js';
 import { tapSlop, bake } from './helpers.js';
+import { shopIconKey } from '../art/textures.js';
 
 export const CARD_HEIGHT = 150;
 const ICON_BOX = 96;
@@ -39,30 +40,32 @@ export class ShopItem extends Phaser.GameObjects.Container {
     this.bg = scene.add.image(0, 0, '__DEFAULT');
 
     // Icon
-    const iconTexture = scene.textures.get(upgrade.icon).getSourceImage();
-    this.icon = scene.add.image(PAD + ICON_BOX / 2, CARD_HEIGHT / 2 - 3, upgrade.icon);
+    const iconKey = scene.textures.exists(shopIconKey(upgrade.icon)) ? shopIconKey(upgrade.icon) : upgrade.icon;
+    const iconTexture = scene.textures.get(iconKey).getSourceImage();
+    this.icon = scene.add.image(PAD + ICON_BOX / 2, CARD_HEIGHT / 2 - 3, iconKey);
     const iconScale = (ICON_BOX - 16) / Math.max(iconTexture.width, iconTexture.height);
     this.icon.setScale(iconScale);
     this.iconScale = iconScale;
 
     const textX = PAD * 2 + ICON_BOX;
 
-    this.nameText = scene.add.text(textX, 12, t(`upg_${upgrade.id}`), {
+    this.nameText = scene.add.text(textX, 8, t(`upg_${upgrade.id}`), {
       fontFamily: TITLE_FONT,
-      fontSize: '30px',
+      fontSize: '28px',
       color: css(PALETTE.textDark),
     });
 
     // Percent upgrades (luck, crit) show e.g. "+2%", otherwise the number (e.g. "24")
     const isPercent = upgrade.kind === 'luck' || upgrade.kind === 'crit';
     const p = isPercent ? Math.round(upgrade.power * 1000) / 10 : formatNumber(upgrade.power);
-    this.descText = scene.add.text(textX, 48, t(`upg_${upgrade.id}_desc`, { p }), {
+    this.descText = scene.add.text(textX, 42, t(`upg_${upgrade.id}_desc`, { p }), {
       fontFamily: FONT_FAMILY,
-      fontSize: '21px',
+      fontSize: '19px',
       fontStyle: '600',
       color: css(PALETTE.textDark),
+      lineSpacing: -3,
     });
-    this.descText.setAlpha(0.75);
+    this.descText.setAlpha(0.85); // two lines instead of shrinking: stays readable
 
     // Level at the bottom left, as a small dark badge. A thin golden
     // bar inside shows how far it is to the next milestone (x2).
@@ -104,16 +107,16 @@ export class ShopItem extends Phaser.GameObjects.Container {
     this.flash = scene.add.image(0, 0, '__DEFAULT').setAlpha(0);
 
     // "NEW!" badge for freshly unlocked upgrades (top right, tilted)
-    this.newBadge = scene.add.container(0, 4).setAngle(8).setVisible(false);
+    this.newBadge = scene.add.container(0, 24).setAngle(6).setVisible(false); // inside the card corner
     const badgeBg = scene.add.graphics();
     badgeBg.fillStyle(PALETTE.outline, 1);
-    badgeBg.fillRoundedRect(-40, -18, 80, 36, 14);
+    badgeBg.fillRoundedRect(-33, -15, 66, 30, 12);
     badgeBg.fillStyle(PALETTE.prestige, 1);
-    badgeBg.fillRoundedRect(-37, -15, 74, 30, 12);
+    badgeBg.fillRoundedRect(-30, -12, 60, 24, 10);
     const badgeText = scene.add
       .text(0, 0, t('newBadge'), {
         fontFamily: TITLE_FONT,
-        fontSize: '22px',
+        fontSize: '18px',
         color: css(PALETTE.textLight),
         stroke: css(PALETTE.outline),
         strokeThickness: 4,
@@ -143,6 +146,13 @@ export class ShopItem extends Phaser.GameObjects.Container {
       });
     });
 
+    // "Best value": the upgrade that gives the most for its price right now (set by the ShopPanel)
+    this.bestTag = scene.add.container(PAD + ICON_BOX / 2, 12).setVisible(false);
+    const bestBg = scene.add.graphics();
+    bestBg.fillStyle(PALETTE.outline, 1).fillRoundedRect(-50, -12, 100, 24, 10);
+    bestBg.fillStyle(PALETTE.clover, 1).fillRoundedRect(-47, -9, 94, 18, 8);
+    this.bestTag.add([bestBg, scene.add.text(0, 0, t('bestValue'), { fontFamily: TITLE_FONT, fontSize: '14px', color: css(PALETTE.textLight) }).setOrigin(0.5)]);
+
     this.add([
       this.hit,
       this.glow,
@@ -156,6 +166,7 @@ export class ShopItem extends Phaser.GameObjects.Container {
       this.multiplierText,
       this.priceButton,
       this.flash,
+      this.bestTag,
       this.newBadge,
     ]);
   }
@@ -177,15 +188,16 @@ export class ShopItem extends Phaser.GameObjects.Container {
     this.priceHomeX = width - PAD - 85;
     this.priceButton.setPosition(this.priceHomeX, CARD_HEIGHT - 44);
     this.amountText.setPosition(this.priceHomeX - 93, CARD_HEIGHT - 46);
-    this.newBadge.x = width - 48;
+    this.newBadge.x = width - 46;
     bake(this.flash, `cardFlash_${width}`, { x: 0, y: 0, w: width, h: CARD_HEIGHT }, (g) => {
       g.fillStyle(0xffffff, 1);
       g.fillRoundedRect(0, 0, width, CARD_HEIGHT, 22);
     });
-    // One line each – long texts shrink instead of wrapping into the level badge below
+    // The name stays on one line (and clear of the NEW tag), the description may take two lines
     const room = width - PAD * 3 - ICON_BOX;
-    this.nameText.setScale(Math.min(1, room / this.nameText.width));
-    this.descText.setScale(Math.min(1, room / this.descText.width));
+    this.nameText.setScale(Math.min(1, (room - 56) / this.nameText.width));
+    this.descText.setWordWrapWidth(room);
+    this.descText.setScale(Math.min(1, 48 / this.descText.height));
     return this;
   }
 
@@ -213,6 +225,10 @@ export class ShopItem extends Phaser.GameObjects.Container {
     g.fillStyle(PALETTE.creamDark, 1);
     g.fillRoundedRect(PAD, (h - 7 - ICON_BOX) / 2, ICON_BOX, ICON_BOX, 16);
     });
+  }
+
+  setBest(on) {
+    this.bestTag.setVisible(on);
   }
 
   // The card flashes white briefly (on a purchase)

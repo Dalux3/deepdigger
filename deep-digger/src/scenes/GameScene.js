@@ -30,6 +30,9 @@ import { PlatformSDK } from '../systems/PlatformSDK.js';
 import { ProgressBar } from '../ui/ProgressBar.js';
 import { showAdOffer } from '../ui/AdOffer.js';
 import { popups } from '../ui/PopupQueue.js';
+import { Backdrop } from '../objects/Backdrop.js';
+import { ComboMeter } from '../ui/ComboMeter.js';
+import { GROUPS, groupOf } from '../art/backdrops.js';
 import { floatText } from '../ui/FloatingText.js';
 import { Effects } from '../ui/Effects.js';
 import { formatNumber } from '../ui/format.js';
@@ -72,6 +75,7 @@ export class GameScene extends Phaser.Scene {
     // particles lie in front)
     this.bg = addBackground(this, economy.world, economy.layer).setDepth(-3);
     this.shaft = new Shaft(this);
+    this.backdrop = new Backdrop(this); // the mine around the rock: one look per four layers
     // Slow light rays turn behind the rock
     this.bgRays = this.add.image(0, 0, 'rays').setBlendMode('ADD').setAlpha(0.22).setDepth(-0.7).setVisible(!PERF.low);
     this.tweens.add({ targets: this.bgRays, angle: 360, duration: 60000, repeat: -1 });
@@ -83,6 +87,7 @@ export class GameScene extends Phaser.Scene {
     this.rock = new Rock(this, 0, 0, economy.world, economy.layer, (pointer) => this.onRockHit(pointer));
     this.rock.setGolden(economy.goldenBlock);
     this.hpBar = new ProgressBar(this, 280, 34, PALETTE.hp, PALETTE.hpDark);
+    this.comboMeter = new ComboMeter(this);
 
     // Combo display ("COMBO x12") tilted, top right of the rock
     this.comboLabel = this.add
@@ -137,6 +142,9 @@ export class GameScene extends Phaser.Scene {
     economy.on('shieldHit', this.onShieldHit, this);
     economy.on('thawed', this.onThawed, this);
     economy.on('traitBroken', this.onTraitBroken, this);
+    economy.on('expeditionStart', this.onExpeditionStart, this);
+    economy.on('expeditionFailed', this.onExpeditionFailed, this);
+    economy.on('expeditionDone', this.onExpeditionDone, this);
     economy.on('blockDestroyed', this.onBlockDestroyed, this);
     economy.on('layerChanged', this.onLayerChanged, this);
     economy.on('milestone', this.onMilestone, this);
@@ -147,7 +155,7 @@ export class GameScene extends Phaser.Scene {
     economy.on('handleLevelUp', this.onHandleLevelUp, this);
     economy.on('headLevelUp', this.onHeadLevelUp, this);
     this.events.once('shutdown', () => {
-      for (const [name, handler] of [['bossStart', this.onBossStart], ['bossEscaped', this.onBossEscaped], ['shieldHit', this.onShieldHit], ['thawed', this.onThawed], ['traitBroken', this.onTraitBroken]]) economy.off(name, handler, this);
+      for (const [name, handler] of [['bossStart', this.onBossStart], ['bossEscaped', this.onBossEscaped], ['shieldHit', this.onShieldHit], ['thawed', this.onThawed], ['traitBroken', this.onTraitBroken], ['expeditionStart', this.onExpeditionStart], ['expeditionFailed', this.onExpeditionFailed], ['expeditionDone', this.onExpeditionDone]]) economy.off(name, handler, this);
       economy.off('shards', this.onShards, this);
       economy.off('xpLevelUp', this.onXpLevelUp, this);
       economy.off('handleLevelUp', this.onHandleLevelUp, this);
@@ -179,6 +187,7 @@ export class GameScene extends Phaser.Scene {
     if (newWorld) {
       PlatformSDK.happyTime();
       this.shaft.dive();
+      this.backdrop.dive();
       this.rock.emerge();
       this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, 90);
       this.showBanner(t('welcomeTo'), worldName(economy.world), t('antimatterGained', { n: formatNumber(data.gained) }));
@@ -215,6 +224,8 @@ export class GameScene extends Phaser.Scene {
   // Runs every frame (about 60 times per second)
   update(time, delta) {
     const dt = Math.min(delta / 1000, 1);
+    this.backdrop.update(dt);
+    this.comboMeter.update();
     // (The helpers dig in GameState.js – so also in the menu and settings.)
 
     // Show collected rewards (not more often than every 150 ms)
@@ -282,6 +293,14 @@ export class GameScene extends Phaser.Scene {
     const comboBonus = 1 + Math.min(this.combo * BALANCE.comboBonusPerHit, economy.comboMaxBonus);
     // Every feverEveryCombo taps in a row → FEVER (more coins for a few seconds)
     if (this.combo % BALANCE.feverEveryCombo === 0 && economy.startFever()) this.startFeverFx();
+
+    // Fast taps in a row start the combo boost (x2 / x3 damage for a few seconds)
+    const boost = economy.noteComboTap();
+    if (boost) {
+      audio.combo(boost >= 3 ? 50 : 25);
+      this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.gold, 1.4);
+      floatText(this, this.rock.x, this.rock.y - 150 * this.rock.scale, t('comboBoost', { n: boost }), { key: 'boost', size: 54, color: boost >= 3 ? PALETTE.prestige : PALETTE.gold, rise: 80, duration: 1000 });
+    }
 
     // Weak spot hit? → counts as a crit and hits much harder
     const weakHit = this.weakSpots.hit(x, y);
@@ -433,6 +452,7 @@ export class GameScene extends Phaser.Scene {
 
   // A weak spot was hit: effects (the damage comes from onRockHit)
   hitWeakSpot(hit) {
+    audio.ding(hit.perfect);
     audio.combo(25);
     economy.stat('weakHits');
     floatText(this, hit.x, hit.y - 50, t(hit.vein ? 'veinHit' : hit.perfect ? 'perfect' : 'weakSpot'), {
@@ -471,7 +491,7 @@ export class GameScene extends Phaser.Scene {
     const id = mod?.id ?? null;
     if (id !== this.shownMod) {
       this.shownMod = id;
-      this.rock.setTrait(id && id !== 'boss' ? TRAITS[id] : id ? BOSS_LOOK : null);
+      this.rock.setTrait(id === 'expedition' ? Progress.expeditionState(economy).look : id && id !== 'boss' ? TRAITS[id] : id ? BOSS_LOOK : null);
       if (id) this.tweens.add({ targets: this.modLabel, scale: { from: 1.5, to: 1 }, duration: 300, ease: 'Back.easeOut' });
     }
     this.modLabel.setVisible(Boolean(mod));
@@ -483,15 +503,16 @@ export class GameScene extends Phaser.Scene {
       let tag = t(`mod_${id}`);
       if (id === 'boss') tag = mod.shield > 0 ? t('mod_boss', { s: Math.ceil(mod.seconds), n: mod.shield }) : t('mod_boss_open', { s: Math.ceil(mod.seconds) });
       if (id === 'ice') tag = mod.thaw > 0 ? t('mod_ice', { n: mod.thaw }) : t('mod_ice_open');
+      if (id === 'expedition') tag = t('mod_expedition', { s: Math.ceil(mod.seconds) });
       this.modLabel.setText(tag);
-      this.modLabel.setColor(css(id === 'boss' ? PALETTE.prestige : (TRAITS[id]?.color ?? PALETTE.textLight)));
+      this.modLabel.setColor(css(id === 'boss' ? PALETTE.prestige : id === 'expedition' ? Progress.expeditionState(economy).look.color : (TRAITS[id]?.color ?? PALETTE.textLight)));
     }
     if (time - (this.modFxAt ?? 0) > 450) {
       this.modFxAt = time;
       const spread = () => Phaser.Math.Between(-90, 90) * rock.scale;
       if (id === 'glitter') this.effects.sparkles(rock.x + spread(), rock.y + spread(), 3);
       if (id === 'lava') this.effects.embers(rock.x + spread(), rock.y + spread(), 3);
-      if (id === 'boss') this.effects.sparkles(rock.x + spread(), rock.y + spread(), 2);
+      if (id === 'boss' || id === 'expedition') this.effects.sparkles(rock.x + spread(), rock.y + spread(), 2);
     }
   }
 
@@ -505,6 +526,34 @@ export class GameScene extends Phaser.Scene {
   onBossEscaped() {
     audio.fail();
     floatText(this, this.rock.x, this.rock.y - 110, t('bossEscaped'), { key: 'boss', size: 40, color: PALETTE.textLight, rise: 70, duration: 1500 });
+  }
+
+  onExpeditionStart() {
+    audio.slotWinBig();
+    this.effects.shakeCamera(300, 0.006);
+    this.effects.shockwave(this.rock.x, this.rock.y, Progress.expeditionState(economy).look.color, 1.4);
+    floatText(this, this.rock.x, this.rock.y - 110, t('expeditionStart'), { key: 'exp', size: 70, color: Progress.expeditionState(economy).look.color, rise: 90, duration: 1300 });
+  }
+
+  onExpeditionFailed() {
+    audio.fail();
+    floatText(this, this.rock.x, this.rock.y - 110, t('expeditionFailed'), { key: 'exp', size: 40, color: PALETTE.textLight, rise: 70, duration: 1500 });
+  }
+
+  // Chest pops out of the rock with the day's prize
+  onExpeditionDone(done) {
+    if (!done) return;
+    const { paid, streak } = done;
+    const { x, y } = this.rock;
+    this.effects.shockwave(x, y, PALETTE.gold, 1.8);
+    this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, 120);
+    this.effects.shakeCamera(450, 0.01);
+    const chest = this.add.image(x, y, 'chestOpen').setDepth(60).setScale(0.2);
+    this.tweens.add({ targets: chest, scale: 1.6, y: y - 40, duration: 450, ease: 'Back.easeOut', hold: 900, yoyo: false, onComplete: () => this.tweens.add({ targets: chest, alpha: 0, duration: 400, onComplete: () => chest.destroy() }) });
+    floatText(this, x, y - 130, t('expeditionChest'), { key: 'exp', size: 60, color: PALETTE.gold, rise: 110, duration: 1700 });
+    const prizes = [paid.coins > 0 && `+${formatNumber(paid.coins)}`, paid.shards > 0 && `+${paid.shards}`, paid.spins > 0 && `+${paid.spins}`].filter(Boolean).join('  ');
+    floatText(this, x, y + 90, `${prizes}  (${t('expeditionStreak', { n: streak })})`, { key: 'exp2', size: 34, color: PALETTE.textLight, rise: 70, duration: 2200 });
+    audio.slotWinBig();
   }
 
   onShieldHit(left) {
@@ -762,6 +811,8 @@ export class GameScene extends Phaser.Scene {
     this.rock.playBreak(byClick || golden ? 0.55 : 0.88);
     this.rock.setGolden(economy.goldenBlock); // new block golden? (otherwise shine off)
     this.effects.breakBurst(this.rock.x, this.rock.y);
+    // The material decides the look (dust, shards, sparks, embers) – small when only the helpers dig
+    if (!PERF.low) this.effects.materialBurst(this.rock.x, this.rock.y, GROUPS[groupOf(economy.layer)], this.currentColors, byClick || golden ? 1 : 0.4);
     // Desktop: the block explodes (helpers alone: smaller and not every time). While a new
     // rock flies in, nothing explodes in front of it.
     if (this.rock.emerging) {
@@ -860,6 +911,7 @@ export class GameScene extends Phaser.Scene {
     this.effects.setColors(colors);
     this.bg.setTint(colors.bg);
     this.shaft.show(colors);
+    this.backdrop?.setColors(colors);
     if (this.bgRays) this.bgRays.setTint(colors.oreLight);
   }
 
@@ -891,6 +943,8 @@ export class GameScene extends Phaser.Scene {
     // Dive down the shaft: the timber frames rush past while the colors change
     this.shaft.show(newColors, 1200);
     this.shaft.dive();
+    this.backdrop.dive();
+    this.backdrop.setLayer(layer, true);
 
     // The finished rock breaks apart, the new one comes up out of the shaft
     this.dropWeakSpot();
@@ -1136,8 +1190,11 @@ export class GameScene extends Phaser.Scene {
     this.textCeiling = layout.layerBarY + 88; // rising texts end below the layer and XP bars
     this.rock.setPosition(layout.rockX, layout.rockY).setScale(layout.rockScale);
     this.shaft.resize(layout.rockX, layout.rockY, w, h);
+    this.backdrop.resize(layout.rockX, layout.rockY, w, h, layout.rockScale);
+    if (this.backdrop.group < 0) this.backdrop.setLayer(economy.layer);
     if (this.bgRays) this.bgRays.setPosition(layout.rockX, layout.rockY).setScale(layout.landscape ? 3.6 : 2.8);
     this.hpBar.setBarWidth(layout.landscape ? 280 : 250).setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale);
+    this.comboMeter.place(layout.rockX, layout.rockY, layout.rockScale, layout.landscape);
     this.modLabel.setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale - 36);
     this.comboDisplay.setPosition(
       Math.min(layout.rockX + 170, layout.playWidth - 80),

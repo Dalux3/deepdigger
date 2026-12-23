@@ -173,7 +173,76 @@ function drawStar(ctx) {
   outline(ctx);
 }
 
+// Small icons for the depth gauge: one per group of layers
+function drawDepthDirt(ctx) {
+  ctx.beginPath();
+  ctx.ellipse(32, 38, 26, 20, 0, 0, Math.PI * 2);
+  fillGradient(ctx, 18, 58, 0xc28e64, 0x6e4630);
+  outline(ctx);
+  for (const [x, y, r] of [[22, 34, 5], [38, 30, 4], [34, 44, 5]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = css(0xe6c9a3);
+    ctx.fill();
+  }
+}
+function drawDepthStone(ctx) {
+  polygon(ctx, [[8, 22], [28, 8], [54, 14], [58, 40], [38, 56], [12, 48]]);
+  fillGradient(ctx, 8, 56, 0xb4bac1, 0x5c6168);
+  outline(ctx);
+  polygon(ctx, [[28, 8], [54, 14], [40, 30], [20, 28]]);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fill();
+}
+function drawDepthOre(ctx) {
+  polygon(ctx, [[8, 30], [24, 10], [48, 12], [58, 34], [44, 54], [16, 52]]);
+  fillGradient(ctx, 10, 54, 0x55525e, 0x1b1a1f);
+  outline(ctx);
+  polygon(ctx, [[26, 28], [36, 22], [46, 30], [38, 42], [28, 40]]);
+  fillGradient(ctx, 22, 42, 0xffe27a, 0xd9733a);
+  outline(ctx, 3);
+}
+function drawDepthCrystal(ctx) {
+  polygon(ctx, [[18, 56], [14, 28], [26, 8], [36, 30], [34, 56]]);
+  fillGradient(ctx, 8, 56, 0xe2c4ff, 0x9a4cf0);
+  outline(ctx);
+  polygon(ctx, [[34, 56], [36, 34], [46, 18], [56, 38], [52, 56]]);
+  fillGradient(ctx, 18, 56, 0xe0ffff, 0x28a8e0);
+  outline(ctx);
+}
+function drawDepthLava(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(32, 6);
+  ctx.bezierCurveTo(48, 22, 58, 34, 50, 48);
+  ctx.bezierCurveTo(46, 58, 18, 58, 14, 48);
+  ctx.bezierCurveTo(8, 34, 24, 28, 32, 6);
+  ctx.closePath();
+  fillGradient(ctx, 6, 58, 0xffd06b, 0xff4a1a);
+  outline(ctx);
+  ctx.beginPath();
+  ctx.ellipse(32, 46, 9, 8, 0, 0, Math.PI * 2);
+  ctx.fillStyle = css(0xfff0b0);
+  ctx.fill();
+}
+function drawDepthCore(ctx) {
+  ctx.beginPath();
+  ctx.arc(32, 32, 24, 0, Math.PI * 2);
+  fillGradient(ctx, 8, 56, 0xfff0b0, 0xff9a1a);
+  outline(ctx);
+  ctx.beginPath();
+  ctx.ellipse(32, 32, 24, 8, -0.4, 0, Math.PI * 2);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = css(0xffffff);
+  ctx.stroke();
+}
+
 export const EXTRA_ICONS = {
+  depthDirt: { width: 64, height: 64, draw: drawDepthDirt },
+  depthStone: { width: 64, height: 64, draw: drawDepthStone },
+  depthOre: { width: 64, height: 64, draw: drawDepthOre },
+  depthCrystal: { width: 64, height: 64, draw: drawDepthCrystal },
+  depthLava: { width: 64, height: 64, draw: drawDepthLava },
+  depthCore: { width: 64, height: 64, draw: drawDepthCore },
   iconTrophy: { width: 64, height: 64, draw: drawTrophy },
   iconGem: { width: 64, height: 64, draw: (ctx) => drawGem(ctx, 0x9af0ff, 0x2a8ad8) },
   iconGemRed: { width: 64, height: 64, draw: (ctx) => drawGem(ctx, 0xff9aa8, 0xc82a48) },

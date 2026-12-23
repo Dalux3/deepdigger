@@ -68,9 +68,12 @@ export class WeakSpots {
     const image = scene.add.image(x, y, 'weakSpot').setScale(0).setDepth(5);
     const ring = scene.add.image(x, y, 'ring').setTint(PALETTE.pink).setAlpha(0.9).setDepth(5);
     const base = 1.1 * rock.scale;
+    // A soft glow behind the spot: easy to see on any rock; it turns gold when a tap would be PERFECT
+    const halo = scene.add.image(x, y, 'fxSoftDot').setTint(PALETTE.pink).setBlendMode('ADD').setAlpha(0.8).setScale(0).setDepth(4.9);
+    scene.tweens.add({ targets: halo, scale: { from: base * 2.6, to: base * 3.6 }, alpha: { from: 0.55, to: 0.95 }, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     scene.tweens.add({ targets: image, scale: base, duration: 200, ease: 'Back.easeOut' });
     scene.tweens.add({ targets: image, angle: 90, duration: 900, repeat: -1 });
-    const spot = { image, ring, base, group, born: scene.time.now, lifetime: lifetime * 1000, x, y };
+    const spot = { image, ring, halo, base, group, born: scene.time.now, lifetime: lifetime * 1000, x, y };
     spot.expire = scene.time.delayedCall(spot.lifetime, () => this.remove(spot, true));
     this.spots.push(spot);
     return spot;
@@ -84,6 +87,8 @@ export class WeakSpots {
     spot.expire.remove();
     const scene = this.scene;
     scene.tweens.killTweensOf(spot.image);
+    scene.tweens.killTweensOf(spot.halo);
+    spot.halo.destroy();
     scene.tweens.add({ targets: [spot.image, spot.ring], scale: faded ? 0 : spot.base * 2, alpha: 0, duration: faded ? 200 : 250, onComplete: () => (spot.image.destroy(), spot.ring.destroy()) });
     if (faded && this.spots.length === 0) this.schedule();
   }
@@ -94,6 +99,8 @@ export class WeakSpots {
       this.spots.splice(this.spots.indexOf(spot), 1);
       spot.expire.remove();
       this.scene.tweens.killTweensOf(spot.image);
+      this.scene.tweens.killTweensOf(spot.halo);
+      spot.halo.destroy();
       spot.image.destroy();
       spot.ring.destroy();
     }
@@ -110,12 +117,14 @@ export class WeakSpots {
         spot.x = rock.x + Math.cos(spot.vein.angle) * spot.vein.radius * rock.scale;
         spot.y = rock.y + Math.sin(spot.vein.angle) * spot.vein.radius * 0.85 * rock.scale;
         spot.image.setPosition(spot.x, spot.y);
+        spot.halo.setPosition(spot.x, spot.y);
         continue;
       }
       const progress = Math.min(1, (time - spot.born) / (spot.lifetime * RING_END_AT));
       const size = RING_START + (1 - RING_START) * progress;
       spot.ring.setScale(size * spot.base * 0.9).setAlpha(progress >= 1 ? 0.55 + 0.35 * Math.sin(time / 60) : 0.7);
       spot.perfect = size <= PERFECT_RING;
+      spot.halo.setTint(spot.perfect ? PALETTE.gold : PALETTE.pink);
     }
     const mod = economy.mod;
     if (mod?.id === 'boss' && mod.shield > 0 && this.spots.length < mod.shield && time - this.lastBossSpawn > 700 && !this.scene.rock.emerging) {

@@ -8,6 +8,7 @@ import {
 } from '../config/progress.js';
 import { LAYERS_PER_WORLD } from '../config/worlds.js';
 import { MINI } from '../config/active.js';
+import { EXPEDITION } from '../config/traits.js';
 import { localDay, weekOf } from './Calendar.js';
 
 // How many layers of the album are found (all worlds) plus special rocks and events
@@ -215,6 +216,7 @@ export function claimableCount(eco) {
   for (const e of questList(eco)) if (e.done && !e.claimed) n++;
   if (bonusReady(eco, 'daily')) n++;
   if (bonusReady(eco, 'weekly')) n++;
+  if (expeditionState(eco).ready && isUnlocked(eco, 'expedition')) n++;
   for (const f of achievementList(eco)) for (const tier of f.tiers) if (tier.done && !tier.claimed) n++;
   for (const r of collectionRewards(eco)) if (r.done && !r.claimed) n++;
   return n;
@@ -233,6 +235,46 @@ export function isUnlocked(eco, id) {
     (rule.world === undefined || worlds >= rule.world);
   if (ok) unlocked[id] = 1; // stays unlocked
   return ok;
+}
+
+// --- Daily Deep Expedition (config/traits.js EXPEDITION) ---
+
+// Today's state. A missed day keeps the streak (it counts on), two missed days reset it.
+export function expeditionState(eco, day = localDay()) {
+  const x = eco.meta.expedition;
+  const alive = x.last > 0 && day - x.last <= 2;
+  return {
+    ready: x.last !== day,
+    streak: alive ? x.streak : 0, // shown streak
+    next: alive ? x.streak + 1 : 1, // streak after finishing today
+    best: x.best,
+    look: EXPEDITION.looks[day % EXPEDITION.looks.length], // same rock for everyone on a given day
+  };
+}
+
+// Reward for a streak day (before the player's scaling): more with a streak, antimatter every 7th day
+export function expeditionReward(streak) {
+  const bonus = 1 + Math.min(EXPEDITION.maxBonus, EXPEDITION.streakBonus * (streak - 1));
+  const r = EXPEDITION.reward;
+  return {
+    coins: Math.round(r.coins * bonus),
+    shards: Math.round(r.shards * bonus),
+    spins: r.spins,
+    levels: r.levels,
+    antimatter: streak % EXPEDITION.antimatterEvery === 0 ? 1 : 0,
+  };
+}
+
+// The expedition rock broke: counts the day, pays the chest. Returns { streak, paid } (null when already done today)
+export function expeditionComplete(eco, day = localDay()) {
+  const s = expeditionState(eco, day);
+  if (!s.ready) return null;
+  const x = eco.meta.expedition;
+  x.last = day;
+  x.streak = s.next;
+  x.best = Math.max(x.best, x.streak);
+  eco.stat('expeditions');
+  return { streak: x.streak, paid: grant(eco, expeditionReward(x.streak)) };
 }
 
 // --- Mini games: plays per day ---

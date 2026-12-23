@@ -38,5 +38,24 @@ export const BOSS = {
   levels: 2,
 };
 
+// Daily Deep Expedition: one extra-tough block per day on request (not random). Takes 1-2 minutes:
+// health is sized from your damage so it needs about targetSeconds of digging, never less than minFactor x a plain block.
+// The look is picked by the date, so everyone sees the same rock on the same day.
+export const EXPEDITION = {
+  seconds: 120, // time limit (a failed run can be retried, no penalty)
+  targetSeconds: 70,
+  minFactor: 25,
+  reward: { coins: 60, shards: 25, spins: 4, levels: 2 },
+  streakBonus: 0.1, // + per streak day ...
+  maxBonus: 1, // ... up to + 100 %
+  antimatterEvery: 7, // every 7th streak day also gives 1 antimatter
+  looks: [
+    { tint: 0x60ffe0, color: 0x3affd0 }, // teal
+    { tint: 0xff90e0, color: 0xff70d0 }, // pink
+    { tint: 0x80b8ff, color: 0x6aa8ff }, // blue
+    { tint: 0xffd860, color: 0xffc830 }, // gold
+  ],
+};
+
 // Boss look (the rock turns red)
 export const BOSS_LOOK = { tint: 0xff9a8a, color: 0xff5a3a };

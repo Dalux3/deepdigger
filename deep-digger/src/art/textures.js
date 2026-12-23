@@ -12,8 +12,9 @@
 
 import { PALETTE, css, rgba } from './palette.js';
 import { WORLDS, worldDef, layerDef } from '../config/worlds.js';
-import { ENCHANTMENTS, PICKAXE_HEADS, HANDLES, MARKET } from '../config/balance.js';
+import { ENCHANTMENTS, PICKAXE_HEADS, HANDLES, MARKET, UPGRADES } from '../config/balance.js';
 import { has3d, drawChunk3d, createRock3d, drawStock3d } from './models3d.js';
+import { GROUPS, groupOf } from './backdrops.js';
 import { EXTRA_ICONS } from './iconsExtra.js';
 
 const CHUNKS = 4; // different rubble shapes: chunk0 … chunk3
@@ -88,10 +89,50 @@ const GENERATORS = {
 
 Object.assign(GENERATORS, EXTRA_ICONS);
 
+// The shop icons come from different times and look different (realistic pickaxe, cartoon mole, flat clover).
+// shop_<icon> = the same drawing with one common treatment: light from the top left, shade at the bottom right,
+// slightly richer colors and the same dark outline width. The shop cards use these.
+export const shopIconKey = (icon) => `shop_${icon}`;
+
+function drawUnified(draw, ctx, w, h) {
+  const make = () => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const src = make();
+  const sctx = src.getContext('2d');
+  draw(sctx, w, h);
+  sctx.globalCompositeOperation = 'source-atop';
+  const light = sctx.createLinearGradient(0, 0, w, h);
+  light.addColorStop(0, 'rgba(255,255,255,0.28)');
+  light.addColorStop(0.45, 'rgba(255,255,255,0)');
+  light.addColorStop(1, 'rgba(20,10,30,0.3)');
+  sctx.fillStyle = light;
+  sctx.fillRect(0, 0, w, h);
+  const silhouette = make();
+  const lctx = silhouette.getContext('2d');
+  lctx.drawImage(src, 0, 0);
+  lctx.globalCompositeOperation = 'source-in';
+  lctx.fillStyle = css(PALETTE.outline);
+  lctx.fillRect(0, 0, w, h);
+  const pad = Math.round(w * 0.08);
+  const inner = w - pad * 2;
+  const radius = Math.max(3, Math.round(w * 0.045));
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    ctx.drawImage(silhouette, pad + Math.cos(a) * radius, pad + Math.sin(a) * radius, inner, inner);
+  }
+  ctx.filter = 'saturate(1.15) contrast(1.05)';
+  ctx.drawImage(src, pad, pad, inner, inner);
+  ctx.filter = 'none';
+}
+
 // One book per enchantment, in its color: book_keenEdge, book_fortune, …
 ENCHANTMENTS.forEach((def) => {
   GENERATORS[`book_${def.id}`] = { width: 64, height: 64, draw: (ctx) => drawBook(ctx, def.color) };
 });
+
+for (const upgrade of UPGRADES) {
+  const base = GENERATORS[upgrade.icon];
+  if (base) GENERATORS[shopIconKey(upgrade.icon)] = { width: base.width, height: base.height, draw: (ctx, w, h) => drawUnified(base.draw, ctx, w, h) };
+}
 
 // One icon per stock of the ore market: a little 3D model (flat colored gem without WebGL)
 MARKET.stocks.forEach((stock) => {
@@ -116,6 +157,9 @@ GENERATORS.rock_0_0 = { width: 320, height: 300, draw: (ctx) => drawRock(ctx, la
 // Returns the texture name of the rock for a world + layer ("rock_1_5" =
 // Luna, layer 6) and draws it if it doesn't exist yet.
 // A real image with this name (e.g. "rock_1_5.png" in the manifest) wins.
+// Rock shape per group of layers (clump, granite, coal, geode, lava rock, core orb)
+const rockShape = (layerIndex) => GROUPS[groupOf(layerIndex)];
+
 export function rockTextureKey(scene, world, layer) {
   const worldIndex = world % WORLDS.length;
   const layerIndex = Math.min(layer, worldDef(world).layers.length - 1);
@@ -123,7 +167,7 @@ export function rockTextureKey(scene, world, layer) {
   if (!scene.textures.exists(key)) {
     const colors = layerDef(world, layer);
     const deco = worldDef(world).deco;
-    createCanvasTexture(scene, key, 320, 300, (ctx) => drawRock(ctx, colors, deco));
+    createCanvasTexture(scene, key, 320, 300, (ctx) => drawRock(ctx, colors, deco, rockShape(layerIndex)));
   }
   return key;
 }
@@ -418,7 +462,7 @@ function rockColors(layerColors) {
 // The 3D model of the rock of a world + layer (only with WebGL, see has3d)
 export function createRockModel(world, layer) {
   const colors = rockColors(layerDef(world, layer));
-  return createRock3d(ORE_SPOTS, colors, worldDef(world).deco, rockSeed(colors));
+  return createRock3d(ORE_SPOTS, colors, worldDef(world).deco, rockSeed(colors), rockShape(Math.min(layer, worldDef(world).layers.length - 1)));
 }
 
 // Same colors → same shape, so the still picture and the live rock match
@@ -426,10 +470,10 @@ const rockSeed = (colors) => ((colors.rock ^ (colors.ore << 1)) >>> 0) + 1;
 
 // With WebGL the rock is a 3D boulder. Without: a flat drawing that looks solid (round
 // shading, facets, grooves, ores sunk into hollows, highlights and rim light)
-function drawRock(ctx, layerColors, deco = 'none') {
+function drawRock(ctx, layerColors, deco = 'none', group = 'default') {
   const colors = rockColors(layerColors);
   if (has3d()) {
-    const model = createRock3d(ORE_SPOTS, colors, deco, rockSeed(colors));
+    const model = createRock3d(ORE_SPOTS, colors, deco, rockSeed(colors), group);
     model.paint(ctx, 0, 0);
     model.dispose();
     return;

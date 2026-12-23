@@ -205,6 +205,39 @@ export class Effects {
     this.sparkEmitter.explode(10, x, y);
   }
 
+  // What the rock is made of decides how it breaks (about 0.6 s): dust puffs, stone shards,
+  // sparks, crystal splinters, embers, golden sparks. group = name from art/backdrops.js GROUPS.
+  materialBurst(x, y, group, colors, count = 1) {
+    if (!this.scene.textures.exists('fxSoftDot')) return;
+    const looks = {
+      dirt: { n: 14, speed: [40, 150], life: 650, scale: [0.9, 1.9], alpha: [0.6, 0], tint: [0xb08860, 0x8a6a48, 0xd2b48c], gravity: 60 },
+      stone: { n: 12, speed: [160, 380], life: 600, scaleX: [0.18, 0.04], scaleY: [0.55, 0.12], alpha: [1, 0], tint: [0xc8ccd2, 0x8f959d, 0xe8eaee], gravity: 800, spin: true },
+      ore: { n: 16, speed: [180, 420], life: 450, scale: [0.28, 0], alpha: [1, 0], tint: [0xfff2b0, 0xffd45a, 0xffffff], gravity: 600, add: true },
+      crystal: { n: 12, speed: [150, 360], life: 650, scaleX: [0.14, 0.03], scaleY: [0.6, 0.1], alpha: [1, 0], tint: [colors?.oreLight ?? 0xe0ffff, 0xffffff, colors?.ore ?? 0x9a4cf0], gravity: 500, spin: true, add: true },
+      lava: { n: 14, speed: [60, 200], life: 900, scale: [0.4, 0.05], alpha: [0.95, 0], tint: [0xff7a2b, 0xffb040, 0xff4a1a], gravity: -90, add: true },
+      core: { n: 18, speed: [120, 320], life: 700, scale: [0.4, 0.04], alpha: [1, 0], tint: [0xffe07a, 0xffffff, 0xffc030], gravity: 0, add: true },
+    };
+    const look = looks[group] ?? looks.stone;
+    const config = {
+      speed: { min: look.speed[0], max: look.speed[1] },
+      angle: { min: 0, max: 360 },
+      lifespan: look.life,
+      gravityY: look.gravity,
+      alpha: { start: look.alpha[0], end: look.alpha[1] },
+      tint: look.tint,
+      emitting: false,
+    };
+    if (look.scaleX) {
+      config.scaleX = { start: look.scaleX[0], end: look.scaleX[1] };
+      config.scaleY = { start: look.scaleY[0], end: look.scaleY[1] };
+    } else config.scale = { start: look.scale[0], end: look.scale[1] };
+    if (look.spin) config.rotate = { min: 0, max: 360 };
+    if (look.add) config.blendMode = 'ADD';
+    const emitter = this.scene.add.particles(x, y, 'fxSoftDot', config).setDepth(16);
+    emitter.explode(Math.max(3, Math.round(look.n * count)));
+    this.scene.time.delayedCall(look.life + 100, () => emitter.destroy());
+  }
+
   // Shockwave: a ring that spreads quickly and fades
   shockwave(x, y, color = 0xffffff, size = 1) {
     const ring = this.scene.add.image(x, y, 'ring').setTint(color).setScale(0.3 * size).setDepth(19);

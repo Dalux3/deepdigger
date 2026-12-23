@@ -16,6 +16,13 @@ import { ShopItem, CARD_HEIGHT } from './ShopItem.js';
 const HEADER_HEIGHT = 80;
 const PAD = 16;
 const CARD_GAP = 16;
+const TAB_HEIGHT = 58; // category tabs (only with more than TAB_AFTER cards)
+const TAB_AFTER = 8;
+const TABS = [
+  { id: 'tools', kinds: ['click', 'ability'] },
+  { id: 'helpers', kinds: ['helper'] },
+  { id: 'luck', kinds: ['luck', 'crit'] },
+];
 
 export class ShopPanel {
   constructor(scene) {
@@ -67,6 +74,15 @@ export class ShopPanel {
       return item;
     });
     this.visibleIds = '';
+    this.unlockedIds = '';
+    this.tab = 'helpers';
+    this.tabsShown = false;
+    this.tabButtons = TABS.map((tab) => {
+      const button = new Button(scene, 0, 0, t(`shopTab_${tab.id}`), () => this.setTab(tab.id), { width: 130, height: 46, fontSize: 24 });
+      button.tabId = tab.id;
+      button.setVisible(false);
+      return button;
+    });
 
     this.setupScrolling();
     this.updateAmountButtons();
@@ -97,31 +113,59 @@ export class ShopPanel {
       button.setButtonSize(bw, bh).setPosition(x + width - 20 - bw / 2 - fromRight * (bw + 12), y + HEADER_HEIGHT / 2);
     });
 
-    // Visible area of the list (below the header)
-    this.viewport.setTo(x, y + HEADER_HEIGHT, width, height - HEADER_HEIGHT - 6);
+    for (const item of this.items) item.setCardWidth(width - PAD * 2);
+    this.list.x = x + PAD;
+    this.updateViewport();
+    this.layoutItems(true);
+  }
+
+  // Visible area of the list: below the header (and the tabs, when there are some)
+  updateViewport() {
+    const { x, y, width, height } = this.area;
+    const top = y + HEADER_HEIGHT + (this.tabsShown ? TAB_HEIGHT : 0);
+    this.viewport.setTo(x, top, width, height - (top - y) - 6);
     this.maskShape.clear();
     this.maskShape.fillStyle(0xffffff);
     this.maskShape.fillRect(this.viewport.x, this.viewport.y, this.viewport.width, this.viewport.height);
+    const gap = 10;
+    const bw = (width - PAD * 2 - gap * (TABS.length - 1)) / TABS.length;
+    this.tabButtons.forEach((button, i) => button.setButtonSize(bw, 46).setPosition(x + PAD + bw / 2 + i * (bw + gap), y + HEADER_HEIGHT + TAB_HEIGHT / 2 - 2));
+  }
 
-    for (const item of this.items) item.setCardWidth(width - PAD * 2);
-    this.list.x = x + PAD;
+  setTab(id) {
+    this.tab = id;
+    this.scrollY = 0;
     this.layoutItems(true);
   }
 
   // Stack the cards. Only unlocked upgrades are visible.
   layoutItems(force = false) {
-    const visible = this.items.filter((item, i) => this.isUnlocked(item.upgrade, i));
-    const ids = visible.map((item) => item.upgrade.id).join(',');
-    if (!force && ids === this.visibleIds) return; // nothing changed
+    const unlocked = this.items.filter((item, i) => this.isUnlocked(item.upgrade, i));
+    const unlockedIds = unlocked.map((item) => item.upgrade.id).join(',');
+    // Many cards: category tabs (Tools · Helpers · Luck) instead of one long list
+    const needTabs = unlocked.length > TAB_AFTER;
+    const tabKinds = TABS.find((tab) => tab.id === this.tab)?.kinds ?? [];
+    const visible = needTabs ? unlocked.filter((item) => tabKinds.includes(item.upgrade.kind)) : unlocked;
+    const ids = `${visible.map((item) => item.upgrade.id).join(',')}|${needTabs ? this.tab : ''}`;
+    if (!force && ids === this.visibleIds && unlockedIds === this.unlockedIds) return; // nothing changed
 
-    // Upgrades that just got added get a "NEW!" badge
-    if (this.visibleIds) {
-      const before = this.visibleIds.split(',');
-      for (const item of visible) {
+    // Upgrades that just got added get a "NEW!" badge (also when they sit in another tab)
+    if (this.unlockedIds) {
+      const before = this.unlockedIds.split(',');
+      for (const item of unlocked) {
         if (!before.includes(item.upgrade.id)) item.showNewBadge();
       }
     }
+    this.unlockedIds = unlockedIds;
     this.visibleIds = ids;
+    if (needTabs !== this.tabsShown) {
+      this.tabsShown = needTabs;
+      this.updateViewport();
+    }
+    this.tabButtons.forEach((button) => {
+      button.setVisible(needTabs);
+      button.setColors(button.tabId === this.tab ? PALETTE.shop : PALETTE.laser, button.tabId === this.tab ? PALETTE.shopDark : PALETTE.laserDark);
+    });
 
     for (const item of this.items) item.setVisible(false);
     visible.forEach((item, i) => {
@@ -144,6 +188,37 @@ export class ShopPanel {
     this.layoutItems();
     for (const item of this.items) {
       if (item.visible) item.refresh();
+    }
+    this.markBest();
+    if (this.tabsShown) this.markTabs();
+  }
+
+  // "Best value": the upgrade with the most extra damage per coin (taps or helpers), among the unlocked ones
+  markBest() {
+    let best = null;
+    let bestRatio = 0;
+    const unlocked = this.items.filter((item, i) => this.isUnlocked(item.upgrade, i));
+    for (const item of unlocked) {
+      const { id, kind } = item.upgrade;
+      if ((kind !== 'click' && kind !== 'helper') || economy.remainingLevels(id) <= 0) continue;
+      const level = economy.levels[id];
+      const gain = economy.outputOf(id, level + 1) - economy.outputOf(id, level);
+      const ratio = gain / economy.costOf(id, 1);
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        best = item;
+      }
+    }
+    for (const item of this.items) item.setBest(unlocked.length >= 3 && item === best);
+  }
+
+  // A dot on a tab when something in it can be bought or is new
+  markTabs() {
+    for (const button of this.tabButtons) {
+      const kinds = TABS.find((tab) => tab.id === button.tabId).kinds;
+      const hot = this.items.some((item, i) => this.isUnlocked(item.upgrade, i) && kinds.includes(item.upgrade.kind) && (item.affordable || item.newBadge.visible));
+      const label = `${t(`shopTab_${button.tabId}`)}${hot ? ' !' : ''}`;
+      if (button.label?.text !== label) button.setLabel(label);
     }
   }
 

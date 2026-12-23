@@ -28,6 +28,10 @@ export const COMBO_TIERS = [
   { at: 100, reward: { coins: 50, shards: 6, spins: 2 } },
 ];
 
+// Combo boost: tap fast and the rock takes more damage for a while (only while you tap – helpers are not boosted)
+//   10 taps within 3 s → ×2, 25 taps within 5 s → ×3, each lasts 5 s and is renewed by more fast taps
+export const COMBO_BOOST = { durationMs: 5000, tiers: [{ taps: 25, windowMs: 5000, mult: 3 }, { taps: 10, windowMs: 3000, mult: 2 }] };
+
 // Hold the rock, release: one big strike
 export const CHARGE = { holdMs: 700, multiplier: 6, cooldownMs: 1200 };
 

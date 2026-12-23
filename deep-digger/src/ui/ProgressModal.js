@@ -271,6 +271,24 @@ export function showProgress(scene, { tab = 0 } = {}) {
 
   // Mini games: a few plays per day each
   const buildPlay = (y) => {
+    // Daily Deep Expedition (needs the unlock; one per day, streak survives one missed day)
+    if (Progress.isUnlocked(economy, 'expedition')) {
+      const ex = Progress.expeditionState(economy);
+      const busy = economy.mod?.id === 'boss' || economy.mod?.id === 'expedition';
+      y = row(y, {
+        icon: 'chest',
+        title: t('expeditionTitle'),
+        sub: ex.ready ? t('expeditionHint') : t('expeditionDone') + (ex.streak > 0 ? ` · ${t('expeditionStreak', { n: ex.streak })}` : ''),
+        state: ex.ready ? 'action' : 'info',
+        actionLabel: t('expeditionGo'),
+        disabled: busy,
+        onAction: () => {
+          modal.close();
+          economy.startExpedition();
+        },
+      });
+      if (ex.ready && ex.streak > 0) y = row(y, { icon: 'iconStar', title: t('expeditionStreak', { n: ex.streak }), sub: `+${Math.round(Math.min(1, 0.1 * ex.streak) * 100)}%`, state: 'info' });
+    }
     for (const id of MINI.games) {
       const left = Progress.miniLeft(economy, id);
       y = row(y, {

@@ -99,10 +99,10 @@ export function showDailyReward(scene) {
   const tomorrow = economy.dailyReward(streak + 1);
   const hint = lost
     ? t('dailyLost', { from: economy.dailyStreak, to: streak })
-    : `${t('dailyTomorrow', { n: ((streak) % DAILY.length) + 1 })}: +${formatNumber(tomorrow.coins)}` + (tomorrow.spins > 0 ? `  +${tomorrow.spins}` : '');
+    : t('dailyTomorrow', { r: [t('dailyTomorrowCoins', { n: formatNumber(tomorrow.coins) }), tomorrow.spins > 0 && t('dailyTomorrowSpins', { n: tomorrow.spins }), tomorrow.antimatter > 0 && t('dailyTomorrowAntimatter', { n: tomorrow.antimatter })].filter(Boolean).join(' + ') });
   panel.add(
     scene.add
-      .text(0, 138, hint, { fontFamily: FONT_FAMILY, fontSize: '20px', fontStyle: '700', color: css(lost ? PALETTE.prestigeDark : PALETTE.neutralDark) })
+      .text(0, 138, hint, { fontFamily: FONT_FAMILY, fontSize: '22px', fontStyle: '700', color: css(lost ? PALETTE.prestigeDark : PALETTE.textDark), wordWrap: { width: 580 }, align: 'center' })
       .setOrigin(0.5)
   );
 
