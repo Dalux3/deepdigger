@@ -37,6 +37,8 @@ export const BALANCE = {
 
   // Layers: blocks to the next layer = blocksPerLayerBase * blocksPerLayerGrowth ^ layer
   blocksPerLayerBase: 100,
+  // The first layers of Earth are short, so the first new layer comes after about 2 minutes
+  earlyLayerBlocks: [30, 45, 70],
   blocksPerLayerGrowth: 1.1,
 
   // Treasure chests
@@ -102,8 +104,8 @@ export const BALANCE = {
   boostMinutes: 5,
   // Midgame ad after a new layer: not in the first minutes of a session, then at most every few minutes
   // (the SDK itself also allows at most one every 3 minutes)
-  firstBreakAdMinutes: 4,
-  breakAdEveryMinutes: 5,
+  firstBreakAdMinutes: 8, // new players: the first minutes are ad-free
+  breakAdEveryMinutes: 6,
   // More optional rewarded videos – each one only again after a cooldown
   adCooldownMinutes: { slotSpins: 15, forgeShards: 20, chestTriple: 10, slotDouble: 5, freeTrain: 30 },
   adSlotSpins: 3, // video in the slot machine: this many free spins
@@ -133,7 +135,7 @@ export const DAILY = [
   { blocks: 50, seconds: 300, spins: 4, shards: 0 },
   { blocks: 60, seconds: 420, spins: 5, shards: 25 },
   { blocks: 80, seconds: 600, spins: 5, shards: 0 },
-  { blocks: 150, seconds: 1200, spins: 10, shards: 60 },
+  { blocks: 260, seconds: 1800, spins: 12, shards: 90, antimatter: 1 },
 ];
 
 // Rune Forge (enchanting the pickaxe) – same idea as enchanting in
@@ -254,7 +256,7 @@ export const HANDLES = [
 export const SLOT = {
   bets: [1, 2, 3, 5], // ×1 … ×5: costs that many spins, wins × bet
   autoBets: [5, 2, 1], // the machine picks the biggest of these you can pay (6 spins → ×5, 3 → ×2)
-  startSpins: 1, // this many spins at the start
+  startSpins: 3, // this many spins at the start (the machine is a reward in the first minutes)
   spinEverySeconds: 180, // every 3 minutes of play: +1 spin
   chestSpins: 1, // every treasure chest: +1 spin
   maxOfflineSpins: 10, // offline gives at most this many new spins (while playing: unlimited)
@@ -324,11 +326,21 @@ export const MARKET = {
   minFactor: 0.25,
   maxFactor: 4,
   pullToOne: 0.04, // prices drift back towards x1 a little every tick
+  // base = price of one share at factor 1 (× ore value); color = chart accent
   stocks: [
-    { id: 'copper', base: 5, volatility: 0.05, icon: 'nugget' },
-    { id: 'gems', base: 20, volatility: 0.1, icon: 'shard' },
-    { id: 'antimatter', base: 60, volatility: 0.18, icon: 'antimatter' },
+    { id: 'copper', base: 5, volatility: 0.05, icon: 'stock_copper', color: 0xe8884a },
+    { id: 'iron', base: 8, volatility: 0.06, icon: 'stock_iron', color: 0x9aa8b8 },
+    { id: 'silver', base: 12, volatility: 0.08, icon: 'stock_silver', color: 0xdfe8f2 },
+    { id: 'gems', base: 20, volatility: 0.1, icon: 'stock_gems', color: 0x5ad8ff },
+    { id: 'gold', base: 35, volatility: 0.12, icon: 'stock_gold', color: 0xffd23f },
+    { id: 'antimatter', base: 60, volatility: 0.18, icon: 'stock_antimatter', color: 0xc07aff },
+    { id: 'uranium', base: 90, volatility: 0.2, icon: 'stock_uranium', color: 0x7aff6a },
+    { id: 'voidstone', base: 160, volatility: 0.28, icon: 'stock_voidstone', color: 0x8a6aff },
   ],
+  // News: now and then one stock surges or crashes for a few price rounds
+  newsChance: 0.18, // per price round
+  newsRounds: [3, 5], // how long it lasts
+  newsPush: 0.9, // × volatility, added to the trend while the news lasts
 };
 
 // Handles: the ability grows with every level (see HANDLES.perLevel)

@@ -47,7 +47,8 @@ export class Rock extends Phaser.GameObjects.Container {
     this.goldOverlay = scene.add.image(0, 0, key).setTintFill(0xffd23f).setAlpha(0).setBlendMode('ADD');
     // Halo in ore color behind the rock – pulses softly, so the rock is always easy to see
     this.halo = scene.add.image(0, 0, 'rockHalo').setScale(1.75).setBlendMode('ADD');
-    this.halo.setTint(layerDef(world, layer).oreLight);
+    this.haloColor = layerDef(world, layer).oreLight;
+    this.halo.setTint(this.haloColor);
     scene.tweens.add({ targets: this.halo, alpha: { from: 0.45, to: 0.8 }, scale: { from: 1.7, to: 1.85 }, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // Glowing rocks: ores pulse brightly, cracks glow in ore color
     this.oreGlow = scene.add.image(0, 0, this.live ? key : rockGlowTextureKey(scene, world, layer)).setBlendMode('ADD');
@@ -93,7 +94,8 @@ export class Rock extends Phaser.GameObjects.Container {
     this.image.setTexture(key);
     this.flash.setTexture(key);
     this.goldOverlay.setTexture(key);
-    this.halo.setTint(layerDef(world, layer).oreLight);
+    this.haloColor = layerDef(world, layer).oreLight;
+    this.halo.setTint(this.haloColor);
     this.applyGlow(world, layer);
     this.setDamage(1);
     this.emerge(onArrive);
@@ -253,6 +255,18 @@ export class Rock extends Phaser.GameObjects.Container {
     } else {
       this.goldRays.setVisible(false).setAlpha(0);
       this.goldOverlay.setAlpha(0);
+    }
+  }
+
+  // Special rock (config/traits.js): tinted and glowing in the trait color; null = normal rock
+  setTrait(def) {
+    if (def) {
+      this.image.setTint(def.tint);
+      this.halo.setTint(def.color);
+    } else {
+      this.image.clearTint();
+      this.halo.setTint(this.haloColor);
+      this.visual.setAlpha(1);
     }
   }
 

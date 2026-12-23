@@ -59,12 +59,20 @@ Das Spiel braucht keinen eigenen Server und kein Internet für Phaser oder Schri
 | Bereich | Kurz |
 |---|---|
 | Graben | Tippen, Combo, FEVER (alle 60 Combo-Tipps 8 Sek. ×3 Münzen), Krit (über 100 % = stärkere Krits), goldene Felsen, Schatzkisten |
-| Tägliche Belohnung | 7-Tage-Serie (Münzen, Drehs, Shards), Tag verpasst = zurück auf Tag 1, ×2 per Video |
+| Tägliche Belohnung | 7-Tage-Serie (Münzen, Drehs, Shards, Tag 7 auch Antimaterie), Tag verpasst = Serie −1 (min. Tag 1), ×2 per Video |
+| Ziele & Fortschritt | Zielkette (17 Schritte) unter der XP-Leiste, 3 Tages- und 3 Wochen-Quests mit Bonus, 22 Erfolgsreihen mit Belohnung, Sammel-Album; Knöpfe schalten nach und nach frei (`UNLOCKS` in `progress.js`) |
+| Aktives Spielen | Sondersteine (Riese, Glitzer, verflucht, Panzer, Eis, Lava, Geist), Boss alle 10 Schichten (Schild nur durch Schwachstellen), mehrere Schwachstellen mit Rhythmus-Ring (PERFECT), wandernde Erzader, halten = Aufladeschlag/Bohrer, Combo-Stufen, Fähigkeiten-Kombo, Edelsteine zum Antippen |
+| Höhlen-Events | Fledermäuse, Einsturz, Händler (2 Angebote), Lore – mit Vorwarnung, ca. alle 70–130 Sek. |
+| Minispiele | Erz sortieren, Schatzsuche, Loren-Fahrt (3 Spiele pro Tag, Preise über `Progress.grant`) |
+| Spielstil | Pfad (Klick / Helfer / Ausgewogen) und Werkzeug (Spitzhacke / Bohrer / Dynamit) im Fenster „Progress“ → Style; Records-Tab (lokal) |
+| Wochen-Events | Wechseln wöchentlich: Shard-Rausch, Goldene Woche, XP-Fest, Glücksdrehs (`Calendar.js`) |
+| Comeback & News | ≥ 7 Tage weg: Geschenk-Fenster; pro Update (`UPDATE.version`) „What's new“ mit Geschenk; Einladen-Knopf (CrazyGames) |
 | Shop | Spitzhacke, 8 Helfer, Lucky Clover, Crit Charm; alle 25 Stufen ×2 |
 | Spitzhacken | 9 Köpfe, 6 Holzgriffe mit je einer Fähigkeit; Stufen durch Benutzen oder „Train“ |
 | Rune Forge | XP-Stufen + Arcane Shards → Runentisch, Tomes (aufrüstbar), Amboss (anwenden, verschmelzen, verkaufen) |
 | Welten | 5 Welten à 24 Schichten; am Kern Weltwechsel für Antimaterie |
 | Antimaterie-Baum | 69 Knoten auf einer Karte zum Ziehen und Zoomen, außen teurer und stärker, mit viel Spielzeit alles kaufbar; nur **nicht** ausgegebene Antimaterie gibt den passiven Bonus; Zurücksetzen 1× pro Welt |
+| Erzmarkt | 8 Aktien mit 3D-Symbolen, 3D-Säulendiagramm mit Tooltip, Mini-Kurven, Nachrichten (Kurssprung/-sturz), Portfolio, „Alles verkaufen“ |
 | Lucky Slots | Gratis-Drehs (alle 3 Min., aus Kisten), Einsatz ×1/×2/×3/×5, wechselt automatisch passend zu den Drehs |
 | Offline | Helfer graben weiter (80 %, max. 8 Std., im Baum mehr), auch wenn der Browser das Spiel einfriert |
 | Grafik | 3D-Minenschacht, 3D-Fels (ohne WebGL: 2D gezeichnet), mystischer Baum mit Nebel; am PC zusätzlich Explosionen, Trümmer und Kamerawackeln (schwache Geräte und Hochformat: ohne). Ruckelt es (unter 45 Bildern/s), werden die Effekte und die Render-Grösse automatisch reduziert |
@@ -81,7 +89,10 @@ Dazu eine Werbung beim Weltwechsel.
 | Was | Datei |
 |---|---|
 | **Alle Zahlen** (Preise, Leben, Chancen, Belohnungen, Wartezeiten) | `src/config/balance.js` |
-| Alle Texte (Englisch) | `src/config/texts.js` |
+| Alle Texte (Englisch) | `src/config/texts.js`, `src/config/textsProgress.js` |
+| Ziele, Quests, Erfolge, Events, Freischaltungen, Updategeschenk | `src/config/progress.js` |
+| Sondersteine, Boss | `src/config/traits.js` |
+| Pfade, Werkzeuge, Combo, Höhlen-Events, Minispiele | `src/config/active.js` |
 | Welten, Schichten, Farben | `src/config/worlds.js` |
 | Antimaterie-Baum (Knoten, Preise, Boni) | `src/config/tree.js` |
 | 3D-Modelle (Fels, Schacht, Trümmer) | `src/art/models3d.js` |
@@ -92,7 +103,7 @@ Dazu eine Werbung beim Weltwechsel.
 | Musik / Sounds | `src/systems/Music.js`, `src/systems/AudioManager.js` |
 | Werbung / Plattform | `src/systems/PlatformSDK.js` |
 
-**Test** für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`
+**Test** für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`, für Ziele/Quests/Sondersteine/Markt: `node tests/progress.test.mjs`
 
 **Debug-Modus** (`DEBUG = true` in `balance.js`): Taste **D** = viele Münzen, **L** = nächste
 Schicht, **C** = Schatzkiste. Vor dem Veröffentlichen wieder auf `false` stellen.
@@ -113,6 +124,6 @@ deep-digger/
     ├── art/            Farben und gezeichnete Grafiken
     ├── systems/        Spiel-Logik: Wirtschaft, Forge, Speichern, Ton, SDK
     ├── scenes/         Menü, Spiel, Anzeigen, Forge, Spitzhacken, Slots, Baum, Einstellungen
-    ├── objects/        Fels, Minenschacht, Schatzkiste, Antimaterie-Kristall
+    ├── objects/        Fels, Minenschacht, Schatzkiste, Antimaterie-Kristall, Schwachstellen, Edelsteine, Höhlen-Events
     └── ui/             Knöpfe, Fenster, Effekte, Anleitung …
 ```

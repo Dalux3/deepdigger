@@ -8,6 +8,7 @@
 //   startGameState(game);       // after starting Phaser
 
 import { BALANCE } from '../config/balance.js';
+import { COMEBACK } from '../config/progress.js';
 import { SaveManager } from './SaveManager.js';
 import { economy } from './Economy.js';
 import { audio } from './AudioManager.js';
@@ -32,6 +33,9 @@ export function loadGame() {
   if (typeof data.settings?.flashes === 'boolean') flashSettings.on = data.settings.flashes;
   flashSettings.warningSeen = data.settings?.flashWarningSeen === true;
   economy.loadSaveData(data.economy);
+  // Away for a week or more? (the offline income itself is capped, the gift is not)
+  const days = typeof data.savedAt === 'number' ? Math.floor((Date.now() - data.savedAt) / 86400000) : 0;
+  economy.comeback = days >= COMEBACK.days ? days : 0;
   applyOffline(secondsSince(data.savedAt));
 }
 

@@ -12,6 +12,7 @@ import { saveGame } from '../systems/GameState.js';
 import { Button } from './Button.js';
 import { openModal } from './Modal.js';
 import { formatNumber } from './format.js';
+import { localDay } from '../systems/Calendar.js';
 
 const TILE_W = 74;
 const TILE_H = 96;
@@ -24,7 +25,7 @@ export function showDailyReward(scene) {
   const reward = economy.dailyReward(streak);
   const todayIndex = (streak - 1) % DAILY.length;
 
-  const modal = openModal(scene, 640, 500);
+  const modal = openModal(scene, 640, 560);
   const { panel } = modal;
   const h = modal.height;
 
@@ -46,7 +47,7 @@ export function showDailyReward(scene) {
   let todayTile = null;
   DAILY.forEach((day, i) => {
     const x = -rowWidth / 2 + TILE_W / 2 + i * (TILE_W + TILE_GAP);
-    const tile = scene.add.container(x, -38);
+    const tile = scene.add.container(x, -52);
     const isToday = i === todayIndex;
     const done = i < todayIndex;
     const bg = scene.add.graphics();
@@ -79,7 +80,8 @@ export function showDailyReward(scene) {
   const parts = [[`+${formatNumber(reward.coins)}`, 'coin']];
   if (reward.spins > 0) parts.push([`+${reward.spins}`, 'slotIcon']);
   if (reward.shards > 0) parts.push([`+${formatNumber(reward.shards)}`, 'shard']);
-  const rewardRow = scene.add.container(0, 92);
+  if (reward.antimatter > 0) parts.push([`+${reward.antimatter}`, 'antimatter']);
+  const rewardRow = scene.add.container(0, 82);
   let x = 0;
   for (const [text, key] of parts) {
     const label = scene.add
@@ -91,6 +93,18 @@ export function showDailyReward(scene) {
   }
   rewardRow.x = -(x - 22) / 2;
   panel.add(rewardRow);
+
+  // Tomorrow's reward (or what the missed day cost) and a hint for the big day 7
+  const lost = economy.dailyDay !== 0 && economy.dailyDay < localDay() - 1 && economy.dailyStreak > 1;
+  const tomorrow = economy.dailyReward(streak + 1);
+  const hint = lost
+    ? t('dailyLost', { from: economy.dailyStreak, to: streak })
+    : `${t('dailyTomorrow', { n: ((streak) % DAILY.length) + 1 })}: +${formatNumber(tomorrow.coins)}` + (tomorrow.spins > 0 ? `  +${tomorrow.spins}` : '');
+  panel.add(
+    scene.add
+      .text(0, 138, hint, { fontFamily: FONT_FAMILY, fontSize: '20px', fontStyle: '700', color: css(lost ? PALETTE.prestigeDark : PALETTE.neutralDark) })
+      .setOrigin(0.5)
+  );
 
   const claim = (multiplier) => {
     if (!economy.claimDaily(multiplier)) return;

@@ -1,0 +1,82 @@
+// GoalChip.js – The small bar under the XP row: the one goal to work on next.
+// Tap: opens the progress window – or claims the goal when it is done.
+// A red badge counts everything that waits for a claim (goals, quests, awards, album).
+
+import { PALETTE, css } from '../art/palette.js';
+import { t, TITLE_FONT, FONT_FAMILY } from '../config/texts.js';
+import { economy } from '../systems/Economy.js';
+import * as Progress from '../systems/Progress.js';
+import { formatNumber } from './format.js';
+import { bake } from './helpers.js';
+
+const HEIGHT = 34;
+
+export class GoalChip extends Phaser.GameObjects.Container {
+  constructor(scene, onTap) {
+    super(scene, 0, 0);
+    this.chipWidth = 300;
+    this.onTap = onTap;
+    this.shown = '';
+
+    this.bg = scene.add.image(0, 0, '__DEFAULT');
+    this.fill = scene.add.rectangle(0, 0, 10, 6, PALETTE.clover).setOrigin(0, 0.5);
+    this.icon = scene.add.image(0, 0, 'iconTrophy').setDisplaySize(30, 30);
+    this.label = scene.add
+      .text(0, -3, '', { fontFamily: FONT_FAMILY, fontSize: '16px', fontStyle: '700', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
+      .setOrigin(0.5);
+    this.badge = scene.add.container(0, 0).setVisible(false);
+    this.badgeText = scene.add
+      .text(0, -1, '', { fontFamily: TITLE_FONT, fontSize: '16px', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 })
+      .setOrigin(0.5);
+    this.badge.add([scene.add.circle(0, 0, 12, PALETTE.prestige).setStrokeStyle(3, PALETTE.outline), this.badgeText]);
+    this.add([this.bg, this.fill, this.icon, this.label, this.badge]);
+
+    this.setSize(this.chipWidth, HEIGHT).setInteractive({ useHandCursor: true });
+    this.on('pointerup', () => this.onTap(this.goal?.done === true));
+    scene.add.existing(this);
+    this.setDepth(6);
+    this.setChipWidth(this.chipWidth);
+  }
+
+  setChipWidth(width) {
+    this.chipWidth = width;
+    this.setSize(width, HEIGHT);
+    if (this.input) this.input.hitArea.setTo(0, 0, width, HEIGHT);
+    bake(this.bg, `goalChip${width}`, { x: -width / 2 - 4, y: -HEIGHT / 2 - 4, w: width + 8, h: HEIGHT + 10 }, (g) => {
+      g.fillStyle(PALETTE.outline, 1).fillRoundedRect(-width / 2 - 4, -HEIGHT / 2 - 4, width + 8, HEIGHT + 8, 20);
+      g.fillStyle(PALETTE.panel, 1).fillRoundedRect(-width / 2, -HEIGHT / 2, width, HEIGHT, 16);
+    });
+    this.icon.setPosition(-width / 2 + 18, 0);
+    this.badge.setPosition(width / 2 - 6, -HEIGHT / 2 + 2);
+    this.shown = '';
+    this.refresh();
+  }
+
+  // Called a few times per second
+  refresh() {
+    const goal = Progress.currentGoal(economy);
+    this.goal = goal;
+    const count = Progress.claimableCount(economy);
+    const text = goal
+      ? goal.done
+        ? `${t('claim')}: ${t(`goal_${goal.def.id}`, { n: goal.target })}`
+        : `${t(`goal_${goal.def.id}`, { n: goal.target })}  ${formatNumber(goal.value)}/${formatNumber(goal.target)}`
+      : t('progress');
+    const key = `${text}|${count}|${goal?.value}`;
+    if (key === this.shown) return;
+    this.shown = key;
+    this.label.setText(text);
+    // Fit long texts
+    this.label.setScale(Math.min(1, (this.chipWidth - 80) / Math.max(1, this.label.width)));
+    this.label.x = 12;
+    const ratio = goal ? Math.min(1, goal.value / goal.target) : 1;
+    this.fill.setPosition(-this.chipWidth / 2 + 34, HEIGHT / 2 - 6).setSize(Math.max(0, (this.chipWidth - 68) * ratio), 5);
+    this.fill.setFillStyle(goal?.done ? PALETTE.gold : PALETTE.clover);
+    this.badge.setVisible(count > 0);
+    this.badgeText.setText(String(count));
+    // Done goal: the chip pulses
+    this.scene.tweens.killTweensOf(this);
+    this.setScale(1);
+    if (goal?.done) this.scene.tweens.add({ targets: this, scale: 1.06, duration: 420, yoyo: true, repeat: -1 });
+  }
+}

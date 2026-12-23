@@ -111,6 +111,26 @@ export const PlatformSDK = {
     if (sdk) sdk.game.happytime();
   },
 
+  // Link to invite friends (null when the SDK cannot make one, e.g. outside CrazyGames)
+  inviteLink() {
+    try {
+      return sdk?.game?.inviteLink?.({ ref: 'deepdigger' }) ?? null;
+    } catch (error) {
+      log(`inviteLink failed: ${error.message}`);
+      return null;
+    }
+  },
+
+  // CrazyGames' own "Invite" button (shown while playing)
+  showInviteButton(show) {
+    try {
+      if (show) sdk?.game?.showInviteButton?.({ ref: 'deepdigger' });
+      else sdk?.game?.hideInviteButton?.();
+    } catch (error) {
+      log(`invite button failed: ${error.message}`);
+    }
+  },
+
   // Rewarded video. Reward ONLY if the video was watched to the end.
   showRewardedAd(onSuccess, onFail) {
     if (adPlaying) return;

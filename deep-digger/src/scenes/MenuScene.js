@@ -13,6 +13,7 @@ import { takePendingOffline } from '../systems/GameState.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
 import { showFlashWarning } from '../ui/FlashWarning.js';
 import { showDailyReward } from '../ui/DailyReward.js';
+import { showWhatsNew } from '../ui/WhatsNew.js';
 import { Shaft } from '../objects/Shaft.js';
 import { layerDef } from '../config/worlds.js';
 
@@ -48,8 +49,14 @@ export class MenuScene extends Phaser.Scene {
     // Saves from before the big update first get the news (and their antimatter gift)
     const start = () => {
       const gift = showUpdateGift(this, () => this.openTree());
-      if (gift) gift.root.once('destroy', showOffline);
-      else showOffline();
+      // Comeback gift and "What's new" (one window after the other), then the offline window
+      const news = () => {
+        const modal = showWhatsNew(this);
+        if (modal) modal.root.once('destroy', news);
+        else showOffline();
+      };
+      if (gift) gift.root.once('destroy', news);
+      else news();
     };
     if (!flashSettings.warningSeen) showFlashWarning(this, start);
     else start();

@@ -2,6 +2,7 @@
 // English is the default. Another language could be added here later, e.g. "de: { ... }".
 
 import { WORLDS, worldDef } from './worlds.js';
+import { PROGRESS_TEXTS } from './textsProgress.js';
 
 // Fonts with fallbacks in case they can't be loaded.
 // TITLE_FONT: bold and playful – for titles, buttons and big numbers.
@@ -543,7 +544,7 @@ const TEXTS = {
     guide_abilities_title: 'Abilities',
     guide_abilities_body: 'QUAKE: taps x{q} for {qs}s.\nOVERDRIVE: helpers x{o} for {os}s.',
     guide_weakspot_title: 'Weak Spot',
-    guide_weakspot_body: 'Hit the glowing spot\non the rock = x{m} damage!',
+    guide_weakspot_body: 'Hit the glowing spots = x{m} damage!\nTap when the ring is small = PERFECT!\nHit them all for a bonus!',
     guide_market_title: 'Ore Market',
     guide_market_body: 'Buy low, sell high!\nPrices change every {s}s.\nStorage = more shares.',
     guide_stats_title: 'Stats',
@@ -582,6 +583,11 @@ const TEXTS = {
     stock_copper: 'Copper',
     stock_gems: 'Gems',
     stock_antimatter: 'Antimatter',
+    stock_iron: 'Iron',
+    stock_silver: 'Silver',
+    stock_gold: 'Gold',
+    stock_uranium: 'Uranium',
+    stock_voidstone: 'Voidstone',
     marketBuy: 'Buy {n}',
     marketSell: 'Sell',
     marketOwned: '{n}/{max}',
@@ -649,6 +655,8 @@ const TEXTS = {
     nextMilestone: 'x2 at Lv {n}',
   },
 };
+
+Object.assign(TEXTS.en, PROGRESS_TEXTS);
 
 // Current language
 let language = 'en';

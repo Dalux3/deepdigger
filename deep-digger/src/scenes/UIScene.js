@@ -31,6 +31,10 @@ import { Effects } from '../ui/Effects.js';
 import * as Forge from '../systems/Forge.js';
 import { floatText } from '../ui/FloatingText.js';
 import { formatDuration } from '../ui/format.js';
+import { GoalChip } from '../ui/GoalChip.js';
+import { showProgress } from '../ui/ProgressModal.js';
+import * as Progress from '../systems/Progress.js';
+import { currentEvent } from '../systems/Calendar.js';
 
 // The display is recalculated at most every 100 ms. The helpers change the
 // coins every frame – redrawing everything 60 times per second would be wasteful.
@@ -285,6 +289,11 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.pickaxeAlert, scale: { from: 0.85, to: 1.2 }, duration: 400, yoyo: true, repeat: -1 });
     this.tweens.add({ targets: this.forgeAlert, scale: { from: 0.85, to: 1.2 }, duration: 400, yoyo: true, repeat: -1 });
 
+    // Next goal under the XP row; tapping opens the progress window (or claims a finished goal)
+    this.goalChip = new GoalChip(this, (done) => this.onGoalTap(done));
+    this.unlockState = '';
+    Progress.refreshQuests(economy);
+
     // Tutorial (arrow + speech bubble) – only for new players
     this.tutorial = new Tutorial(this);
 
@@ -306,6 +315,22 @@ export class UIScene extends Phaser.Scene {
       economy.off('upgradeBought', refreshNow);
     });
 
+    this.updateUnlocks(); // which buttons exist yet? (before the first layout)
+    // CrazyGames "Invite" button while playing
+    PlatformSDK.showInviteButton(true);
+    this.events.once('shutdown', () => PlatformSDK.showInviteButton(false));
+    // New week: announce the weekly event once
+    const event = currentEvent();
+    if (economy.meta.eventSeen !== event.week && economy.statCount('blocks') > 0) {
+      economy.meta.eventSeen = event.week;
+      this.time.delayedCall(2500, () => {
+        const { width, height } = viewSize(this);
+        const layout = getGameLayout(width, height);
+        audio.slotWinBig();
+        floatText(this, layout.rockX, layout.rockY - 60, t(`event_${event.def.id}`), { size: 56, color: event.def.color, rise: 90, duration: 2400 });
+        floatText(this, layout.rockX, layout.rockY, t(`event_${event.def.id}_desc`), { size: 30, color: PALETTE.textLight, rise: 70, duration: 2400 });
+      });
+    }
     onResize(this, (w, h) => this.layout(w, h));
     // New players skip the menu → the notice for photosensitive players comes here
     if (!flashSettings.warningSeen) showFlashWarning(this, () => saveGame());
@@ -324,6 +349,12 @@ export class UIScene extends Phaser.Scene {
     else PlatformSDK.gameplayStart();
     this.updateXpRow();
     this.updateTreeButton();
+    this.updateUnlocks();
+    if (time - (this.chipAt ?? 0) > 250) {
+      this.chipAt = time;
+      Progress.refreshQuests(economy); // new day or week → new quests
+      this.goalChip.refresh();
+    }
     if (this.dirty && time - this.lastRefresh >= REFRESH_INTERVAL) {
       this.refresh();
       this.lastRefresh = time;
@@ -453,12 +484,12 @@ export class UIScene extends Phaser.Scene {
     this.shardText.setText(formatNumber(economy.shards));
     // Show "!" when you can enchant at the rune table or buy a book
     const canAct = Forge.getTableOffers().some((offer) => Forge.canAffordOffer(offer)) || Forge.canBuyBook();
-    this.forgeAlert.setVisible(canAct);
+    this.forgeAlert.setVisible(canAct && this.unlocked.forge);
     // "!" on the pickaxe button: next head or a new handle is affordable
     const next = economy.nextHead;
     const canBuyPickaxe =
       (next && economy.coins >= next.price) || HANDLES.some((h) => !economy.ownedHandles.includes(h.id) && economy.coins >= h.price);
-    this.pickaxeAlert.setVisible(Boolean(canBuyPickaxe));
+    this.pickaxeAlert.setVisible(Boolean(canBuyPickaxe) && this.unlocked.pickaxe);
     // Slot button: number of spins, wiggles while there are spins
     const spins = economy.spins;
     if (this.slotBadgeText.text !== String(spins)) this.slotBadgeText.setText(String(spins));
@@ -468,6 +499,45 @@ export class UIScene extends Phaser.Scene {
       this.slotWiggle.pause();
       this.slotButton.setAngle(0);
     }
+  }
+
+  // Buttons appear one by one while you play (config UNLOCKS). A new one pops in with a message.
+  updateUnlocks() {
+    const ids = ['pickaxe', 'abilities', 'boost', 'market', 'forge'];
+    const flags = Object.fromEntries(ids.map((id) => [id, Progress.isUnlocked(economy, id)]));
+    const state = ids.map((id) => (flags[id] ? 1 : 0)).join('');
+    this.unlocked = flags;
+    if (state === this.unlockState) return;
+    const first = this.unlockState === '';
+    const old = this.unlockState;
+    this.unlockState = state;
+    const { width, height } = viewSize(this);
+    this.layout(width, height);
+    if (first) return;
+    ids.forEach((id, i) => {
+      if (state[i] !== '1' || old[i] === '1') return;
+      const button = { pickaxe: this.pickaxeButton, abilities: this.abilityButtons[0], boost: this.boostButton, market: this.marketButton, forge: this.forgeButton }[id];
+      audio.levelUp();
+      this.effects.burst(button.x, button.y, 24);
+      this.tweens.add({ targets: button, scale: { from: 1.7, to: 1 }, duration: 450, ease: 'Back.easeOut' });
+      floatText(this, button.x, button.y - 50, t('unlocked', { name: t(`unlock_${id}`) }), { size: 30, color: PALETTE.gold, rise: 60, duration: 1800, key: 'unlock' });
+    });
+  }
+
+  // Goal chip tapped: finished goal → claim with a little show, otherwise open the window
+  onGoalTap(done) {
+    if (!done) return this.openProgress();
+    const paid = Progress.claimGoal(economy);
+    if (!paid) return;
+    audio.levelUp();
+    saveGame();
+    this.effects.burst(this.goalChip.x, this.goalChip.y, 28);
+    floatText(this, this.goalChip.x, this.goalChip.y + 40, t('claimedToast'), { size: 34, color: PALETTE.gold, rise: 70, duration: 1200 });
+    this.goalChip.refresh();
+  }
+
+  openProgress(tab = 0) {
+    showProgress(this, { tab });
   }
 
   openTree() {
@@ -688,43 +758,46 @@ export class UIScene extends Phaser.Scene {
     // Badges (!, number) sit at the top right corner of their button
     const corner = (badge, button, inset) => badge.setPosition(button.x + button.btnWidth / 2 - inset, button.y - button.btnHeight / 2 + inset);
 
-    // Landscape: a row at the bottom left (original sizes).
-    // Portrait: a 2×4 grid of big square buttons left of the rock (≥ 48 screen px on phones).
-    const row = [
-      [this.menuButton, 130, 60, 0],
-      [this.muteButton, 70, 60, 115],
-      [this.boostButton, 130, 60, 235],
-      [this.forgeButton, 130, 60, 375],
-      [this.helpButton, 64, 60, 487],
-      [this.pickaxeButton, 70, 60, 567],
-      [this.statsButton, 70, 60, 645],
-    ];
+    // Buttons that are not unlocked yet are hidden, the others move together (no gaps)
+    const on = this.unlocked;
     const [quakeButton, overdriveButton] = this.abilityButtons;
-    // Portrait grid: row by row, 2 columns. Menu, Sound, Help, Stats are behind the "more" button.
-    const grid = [
-      quakeButton, overdriveButton,
-      this.boostButton, this.marketButton,
-      this.forgeButton, this.pickaxeButton,
-      this.slotButton, this.moreButton,
-    ];
-    const portraitOnly = [this.moreButton];
-    const landscapeOnly = [this.menuButton, this.muteButton, this.helpButton, this.statsButton];
-    portraitOnly.forEach((b) => b.setVisible(!layout.landscape));
-    landscapeOnly.forEach((b) => b.setVisible(layout.landscape));
+    this.pickaxeButton.setVisible(on.pickaxe);
+    this.boostButton.setVisible(on.boost);
+    this.forgeButton.setVisible(on.forge);
+    this.marketButton.setVisible(on.market);
+    this.abilityButtons.forEach((button) => button.setVisible(on.abilities));
+    this.moreButton.setVisible(!layout.landscape);
+    [this.menuButton, this.muteButton, this.helpButton, this.statsButton].forEach((b) => b.setVisible(layout.landscape));
+    this.goalChip.setChipWidth(layout.landscape ? 300 : 216);
+    this.goalChip.setPosition(layout.rockX - (layout.landscape ? 0 : 16), layout.layerBarY + 48); // portrait: leave room for the tree button
+
     if (layout.landscape) {
-      for (const [button, w, h, dx] of row) button.setButtonSize(w, h).setPosition(layout.menuButton.x + dx, layout.menuButton.y);
+      // A row at the bottom left
+      const row = [
+        [this.menuButton, 130], [this.muteButton, 70], [this.boostButton, 130], [this.forgeButton, 130],
+        [this.helpButton, 64], [this.pickaxeButton, 70], [this.statsButton, 70],
+      ].filter(([button]) => button.visible);
+      let cursor = layout.menuButton.x - 65;
+      for (const [button, width] of row) {
+        button.setButtonSize(width, 60).setPosition(cursor + width / 2, layout.menuButton.y);
+        cursor += width + 16;
+      }
       this.slotButton.setButtonSize(84, 76).setPosition(70, layout.rockY - 40);
       this.treeButton.setButtonSize(84, 76).setPosition(70, layout.rockY + 52);
       // Right of the rock: abilities and market
-      [quakeButton, overdriveButton, this.marketButton].forEach((button, i) =>
-        button.setButtonSize(84, 76).setPosition(layout.playWidth - 60, layout.rockY - 90 + i * 92)
-      );
+      [quakeButton, overdriveButton, this.marketButton]
+        .filter((button) => button.visible)
+        .forEach((button, i) => button.setButtonSize(84, 76).setPosition(layout.playWidth - 60, layout.rockY - 90 + i * 92));
       this.forgeButton.setLabel(t('forge')).setButtonSize(130, 60, 25);
     } else {
-      grid.forEach((button, i) => {
-        const cell = layout.gridCell(i % 2, Math.floor(i / 2));
-        button.setButtonSize(GRID_BUTTON, GRID_BUTTON).setPosition(cell.x, cell.y);
-      });
+      // Portrait: 2 columns of big square buttons left of the rock (≥ 48 screen px on phones).
+      // Menu, Sound, Help, Stats are behind the "more" button.
+      [this.slotButton, this.pickaxeButton, quakeButton, overdriveButton, this.boostButton, this.marketButton, this.forgeButton, this.moreButton]
+        .filter((button) => button.visible)
+        .forEach((button, i) => {
+          const cell = layout.gridCell(i % 2, Math.floor(i / 2));
+          button.setButtonSize(GRID_BUTTON, GRID_BUTTON).setPosition(cell.x, cell.y);
+        });
       this.forgeButton.setLabel('').setButtonSize(GRID_BUTTON, GRID_BUTTON, 46); // icon only – "Forge" doesn't fit in a square
       // Portrait: antimatter tree top right of the rock
       this.treeButton.setButtonSize(GRID_BUTTON, GRID_BUTTON, 52).setPosition(w - 16 - GRID_BUTTON / 2, 262);

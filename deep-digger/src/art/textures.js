@@ -12,8 +12,9 @@
 
 import { PALETTE, css, rgba } from './palette.js';
 import { WORLDS, worldDef, layerDef } from '../config/worlds.js';
-import { ENCHANTMENTS, PICKAXE_HEADS, HANDLES } from '../config/balance.js';
-import { has3d, drawChunk3d, createRock3d } from './models3d.js';
+import { ENCHANTMENTS, PICKAXE_HEADS, HANDLES, MARKET } from '../config/balance.js';
+import { has3d, drawChunk3d, createRock3d, drawStock3d } from './models3d.js';
+import { EXTRA_ICONS } from './iconsExtra.js';
 
 const CHUNKS = 4; // different rubble shapes: chunk0 … chunk3
 
@@ -85,9 +86,27 @@ const GENERATORS = {
   iconBigBang: { width: 96, height: 96, draw: (ctx) => drawIconCosmic(ctx, '#fff0b0', '#ff3a3a', 3, 16) },
 };
 
+Object.assign(GENERATORS, EXTRA_ICONS);
+
 // One book per enchantment, in its color: book_keenEdge, book_fortune, …
 ENCHANTMENTS.forEach((def) => {
   GENERATORS[`book_${def.id}`] = { width: 64, height: 64, draw: (ctx) => drawBook(ctx, def.color) };
+});
+
+// One icon per stock of the ore market: a little 3D model (flat colored gem without WebGL)
+MARKET.stocks.forEach((stock) => {
+  GENERATORS[stock.icon] = {
+    width: 96,
+    height: 96,
+    draw: (ctx) => {
+      if (has3d()) return drawStock3d(ctx, stock.id, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 34, 0, Math.PI * 2);
+      ctx.fillStyle = css(stock.color);
+      ctx.fill();
+      outline(ctx, 6);
+    },
+  };
 });
 
 // The first layer's rock is needed right away (menu). All other rocks

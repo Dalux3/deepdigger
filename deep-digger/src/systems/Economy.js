@@ -19,7 +19,14 @@
 import { WEAK_SPOT, ABILITIES, MARKET, BALANCE, UPGRADES, FORGE, ENCHANTMENTS, PICKAXE_HEADS, HANDLES, HEAD_MASTERY, HANDLE_MASTERY, TRAINING, SLOT, DAILY } from '../config/balance.js';
 import { CORE_LAYER } from '../config/worlds.js';
 import { TREE_NODES } from '../config/tree.js';
+import { TRAITS, TRAIT_CHANCE, BOSS } from '../config/traits.js';
+import { PATH, TOOL_STATS, ACTIVITY } from '../config/active.js';
+import { discover } from './Progress.js';
 import { t } from '../config/texts.js';
+import { newMeta, loadMeta, saveMeta } from './MetaData.js';
+import { localDay, eventMultiplier } from './Calendar.js';
+
+export { localDay };
 
 class Economy extends Phaser.Events.EventEmitter {
   constructor() {
@@ -70,6 +77,8 @@ class Economy extends Phaser.Events.EventEmitter {
     this.feverUntil = 0; // combo FEVER runs until this timestamp (ms, not saved)
     this.abilityUntil = {}; // ability -> active until (ms)
     this.abilityReadyAt = {}; // ability -> usable again at (ms)
+    this.meta = newMeta(); // counters, goals, achievements, quests, collection (see MetaData.js)
+    this.comeback = 0; // days away at the start of this visit (0 = not away long; not saved)
     this.resetRun();
   }
 
@@ -90,13 +99,42 @@ class Economy extends Phaser.Events.EventEmitter {
     this.market = {};
     for (const stock of MARKET.stocks) this.market[stock.id] = { factor: 1, trend: 0, shares: 0, paid: 0, history: pastPrices(stock, 1) };
     this.marketTimer = 0;
+    this.marketNews = null; // { id, dir, rounds, key } while a stock surges or crashes (not saved)
 
     this.goldenBlock = false; // is the current block golden?
+    this.mod = null; // trait of the current block: { id, hp, reward, thaw, shield, seconds } (not saved)
+    this.bossKey = -1; // world × 1000 + layer of the boss that was beaten
+    this.bossCooldown = 0; // seconds until a boss that ran away comes back
+    this.lastTapAt = 0;
     this.coreReached = false; // core of the current world reached already?
     this.keepDigging = false; // player chose "Keep digging" → "New World" button at the top
 
     this.blockHp = this.blockMaxHp; // health of the current block
+    this.noteDepth();
     this.emit('change');
+  }
+
+  // --- Lifetime counters (goal chain, achievements, quests) ---
+
+  stat(id, amount = 1) {
+    this.meta.stats[id] = (this.meta.stats[id] ?? 0) + amount;
+  }
+
+  statCount(id) {
+    return this.meta.stats[id] ?? 0;
+  }
+
+  // Best value of something (combo, …). true = new record
+  record(id, value) {
+    if (value <= (this.meta.records[id] ?? 0)) return false;
+    this.meta.records[id] = value;
+    return true;
+  }
+
+  // How deep you have been in every world (collection album): number of layers reached
+  noteDepth() {
+    const deepest = this.meta.collection.deepest;
+    deepest[this.world] = Math.max(deepest[this.world] ?? 0, this.layer + 1);
   }
 
   // --- Computed values (formulas from the spec) ---
@@ -196,9 +234,86 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   // Block health: baseHealth × world × growth ^ layer
-  get blockMaxHp() {
+  get plainBlockHp() {
     const world = this.worldBalance;
     return Math.ceil(BALANCE.blockBaseHp * world.hp * Math.pow(world.hpGrowth, this.layer));
+  }
+
+  // The current block: a trait or boss makes it tougher
+  get blockMaxHp() {
+    return Math.ceil(this.plainBlockHp * (this.mod?.hp ?? 1));
+  }
+
+  // --- Special blocks (config/traits.js) ---
+
+  // Ghost: every other moment it is out of reach
+  get ghostPhased() {
+    return this.mod?.id === 'ghost' && Math.floor(Date.now() / (TRAITS.ghost.phaseSeconds * 1000)) % 2 === 1;
+  }
+
+  // How much of the damage counts against the current block?
+  //   fromClick: your own tap; special: 'weak' | 'charged' | 'crit' | null
+  modFactor(fromClick, special) {
+    const mod = this.mod;
+    if (!mod) return 1;
+    switch (mod.id) {
+      case 'boss': return special === 'weak' || mod.shield <= 0 ? 1 : BOSS.shieldDamage;
+      case 'cursed': return fromClick ? 1 : TRAITS.cursed.autoDamage;
+      case 'armor': return special ? 1 : TRAITS.armor.plainDamage;
+      case 'ice': return mod.thaw > 0 ? TRAITS.ice.frozenDamage : 1;
+      case 'ghost': return this.ghostPhased ? 0 : 1;
+      default: return 1;
+    }
+  }
+
+  // The last block of every 10th layer is a boss (and it has not been beaten yet)
+  get bossDue() {
+    return this.layer % BOSS.every === BOSS.every - 1 && this.blocksInLayer >= this.blocksNeeded - 1 && this.bossKey !== this.world * 1000 + this.layer;
+  }
+
+  startBoss() {
+    this.mod = { id: 'boss', hp: BOSS.hp, reward: BOSS.reward, shield: BOSS.shield, seconds: BOSS.seconds, thaw: 0 };
+    this.emit('bossStart');
+  }
+
+  // A new block starts: boss, trait or nothing (golden blocks stay golden)
+  rollBlockMod(random = Math.random) {
+    this.mod = null;
+    if (this.bossCooldown <= 0 && this.bossDue) {
+      this.goldenBlock = false; // the boss comes first
+      return this.startBoss();
+    }
+    if (this.goldenBlock || this.bossCooldown > 0) return;
+    if (random() >= TRAIT_CHANCE) return;
+    const depth = this.world > 0 ? Infinity : this.layer;
+    const options = Object.entries(TRAITS).filter(([, def]) => depth >= def.from);
+    let roll = random() * options.reduce((sum, [, def]) => sum + def.weight, 0);
+    for (const [id, def] of options) {
+      roll -= def.weight;
+      if (roll <= 0) {
+        this.mod = { id, hp: def.hp, reward: def.reward, thaw: def.thaw ?? 0, shield: 0, seconds: 0 };
+        return;
+      }
+    }
+  }
+
+  // Weak spot on a shielded boss: one shield point less
+  hitShield() {
+    if (this.mod?.id !== 'boss' || this.mod.shield <= 0) return;
+    this.mod.shield -= 1;
+    this.emit('shieldHit', this.mod.shield);
+  }
+
+  // A special block was broken: stats, album, boss prize
+  onModBroken(id, quiet) {
+    this.stat(id === 'boss' ? 'bosses' : 'mutants');
+    const first = discover(this, 'traits', id);
+    if (id === 'boss') {
+      this.bossKey = this.world * 1000 + this.layer;
+      const reward = { shards: Math.round(BOSS.shards * this.shardBonus * this.rewardScale), spins: BOSS.spins, xpLevels: this.slotXpLevels(BOSS.levels) };
+      this.claimSlotReward(reward);
+    }
+    if (!quiet) this.emit('traitBroken', { id, first });
   }
 
   // Is "2× coins" (rewarded video) running right now?
@@ -253,6 +368,9 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // How many blocks until the next layer? (every world: more)
   get blocksNeeded() {
+    if (this.world === 0 && this.layer < BALANCE.earlyLayerBlocks.length) {
+      return Math.max(1, Math.ceil(BALANCE.earlyLayerBlocks[this.layer] * (1 - this.treeBonus('blocks'))));
+    }
     return Math.ceil(
       BALANCE.blocksPerLayerBase *
         (1 - this.treeBonus('blocks')) *
@@ -288,7 +406,7 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   get goldenChance() {
-    return (BALANCE.goldenChance + this.handleBonus('golden') + this.treeBonus('goldenChance')) * this.treeMult('goldenChance');
+    return (BALANCE.goldenChance + this.handleBonus('golden') + this.treeBonus('goldenChance')) * this.treeMult('goldenChance') * eventMultiplier('golden');
   }
 
   get goldenMultiplier() {
@@ -300,7 +418,12 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   get weakSpotMultiplier() {
-    return WEAK_SPOT.multiplier * (1 + this.treeBonus('weakSpot'));
+    return WEAK_SPOT.multiplier * (1 + this.treeBonus('weakSpot')) * TOOL_STATS[this.meta.tool].weak;
+  }
+
+  // A weak spot hit exactly in the ring: extra damage
+  get perfectMultiplier() {
+    return TOOL_STATS[this.meta.tool].perfect;
   }
 
   get milestoneEvery() {
@@ -331,7 +454,7 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // Damage per tap (× antimatter bonus × enchantment "Keen Edge" × tree × Quake)
   get clickDamage() {
-    return this.baseTapDamage * (this.abilityActive('quake') ? this.abilityPower('quake') : 1);
+    return this.baseTapDamage * (this.abilityActive('quake') ? this.abilityPower('quake') : 1) * PATH.tap[this.meta.path] * TOOL_STATS[this.meta.tool].tap;
   }
 
   // Without the Quake ability. "Resonance" (tree) adds a part of the helper damage to every tap.
@@ -358,7 +481,7 @@ class Economy extends Phaser.Events.EventEmitter {
   // Roll shards: a chance above 100 % gives several finds (250 % → 2 for sure + 50 % for a third).
   // Every find is a bundle: the higher the shard bonus, the more shards per find.
   rollShards(baseChance) {
-    const chance = baseChance * this.rewardScale * FORGE.shardGain; // later worlds / deeper layers: more
+    const chance = baseChance * this.rewardScale * FORGE.shardGain * eventMultiplier('shards'); // later worlds / deeper layers: more
     const sure = Math.floor(chance);
     const finds = sure + (Math.random() < chance - sure ? 1 : 0);
     let total = 0;
@@ -538,7 +661,7 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   addXp(amount, quiet = false) {
-    this.xp += amount * this.xpBonus * this.rewardScale * (1 + this.xpLevel * FORGE.xpGainPerLevel);
+    this.xp += amount * this.xpBonus * this.rewardScale * (1 + this.xpLevel * FORGE.xpGainPerLevel) * eventMultiplier('xp');
     let gained = 0;
     while (this.xp >= this.xpNeeded) {
       this.xp -= this.xpNeeded;
@@ -567,7 +690,8 @@ class Economy extends Phaser.Events.EventEmitter {
   // Everything that digs without tapping: helpers (× Overdrive) + the phantom pickaxe (tree)
   get autoDps() {
     const overdrive = this.abilityActive('overdrive') ? this.abilityPower('overdrive') : 1;
-    return this.helperDps * overdrive + this.phantomDps;
+    const active = Date.now() - this.lastTapAt < ACTIVITY.seconds * 1000 ? 1 + ACTIVITY.bonus : 1; // you tap → helpers dig faster
+    return this.helperDps * overdrive * active + this.phantomDps;
   }
 
   // Without the Overdrive ability (offline income must not get it for hours)
@@ -575,7 +699,7 @@ class Economy extends Phaser.Events.EventEmitter {
     const power = this.powerOfKind('helper');
     if (power <= 0) return 0;
     const tree = (1 + this.treeBonus('helperDmg')) * this.treeMult('helper') * this.sergeantBonus;
-    return power * BALANCE.helperBoost * this.powerMultiplier * this.helperCritFactor * tree;
+    return power * BALANCE.helperBoost * this.powerMultiplier * this.helperCritFactor * tree * PATH.helper[this.meta.path];
   }
 
   // "Drill Sergeant" (tree): helpers get stronger for every 25 helper levels you own
@@ -638,6 +762,12 @@ class Economy extends Phaser.Events.EventEmitter {
     const seconds = this.abilitySeconds(id);
     this.abilityUntil[id] = now + seconds * 1000;
     this.abilityReadyAt[id] = now + (seconds + this.abilityCooldown(id)) * 1000;
+    this.stat('abilities');
+    // Both abilities at the same time: combo
+    if (ABILITIES.every((a) => this.abilityActive(a.id))) {
+      this.stat('abilityCombos');
+      this.emit('abilityCombo');
+    }
     this.emit('change');
     return true;
   }
@@ -687,6 +817,7 @@ class Economy extends Phaser.Events.EventEmitter {
     if (!this.spendCoins(cost)) return 0;
     this.market[id].shares += amount;
     this.market[id].paid += cost;
+    this.stat('trades');
     this.emit('change');
     return amount;
   }
@@ -698,6 +829,7 @@ class Economy extends Phaser.Events.EventEmitter {
     const coins = entry.shares * this.sharePrice(id);
     entry.shares = 0;
     entry.paid = 0;
+    this.stat('trades');
     this.coins += coins; // not "earned" - it's your own money coming back
     this.emit('change');
     return coins;
@@ -705,9 +837,11 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // New prices: random walk with a trend that sometimes flips, pulled gently back to x1
   tickMarket(random = Math.random) {
+    this.rollMarketNews(random);
     for (const stock of MARKET.stocks) {
       const entry = this.market[stock.id];
       if (random() < 0.2) entry.trend = (random() - 0.5) * stock.volatility;
+      if (this.marketNews?.id === stock.id) entry.trend = this.marketNews.dir * stock.volatility * MARKET.newsPush;
       const noise = (random() + random() + random() - 1.5) * stock.volatility * 1.4;
       let factor = entry.factor * (1 + entry.trend + noise);
       factor += (1 - factor) * MARKET.pullToOne;
@@ -716,6 +850,38 @@ class Economy extends Phaser.Events.EventEmitter {
       if (entry.history.length > MARKET.history) entry.history.shift();
     }
     this.emit('market');
+  }
+
+  // News: a stock surges or crashes for a few rounds (shown in the market window)
+  rollMarketNews(random = Math.random) {
+    const news = this.marketNews;
+    if (news && --news.rounds > 0) return;
+    this.marketNews = null;
+    if (random() >= MARKET.newsChance) return;
+    const stock = MARKET.stocks[Math.floor(random() * MARKET.stocks.length)];
+    const [min, max] = MARKET.newsRounds;
+    const dir = random() < 0.5 ? -1 : 1;
+    this.marketNews = { id: stock.id, dir, rounds: min + Math.floor(random() * (max - min + 1)), key: `marketNews${dir > 0 ? 'Up' : 'Down'}${1 + Math.floor(random() * 3)}` };
+    this.emit('marketNews', this.marketNews);
+  }
+
+  // Value of all shares right now and what they cost
+  get portfolio() {
+    let value = 0;
+    let paid = 0;
+    for (const stock of MARKET.stocks) {
+      const entry = this.market[stock.id];
+      value += entry.shares * this.sharePrice(stock.id);
+      paid += entry.paid;
+    }
+    return { value, paid };
+  }
+
+  // Sell everything. Returns the coins.
+  sellAllShares() {
+    let total = 0;
+    for (const stock of MARKET.stocks) total += this.sellShares(stock.id);
+    return total;
   }
 
   // Chance of double ore (0 = never, 1 = always)
@@ -754,7 +920,7 @@ class Economy extends Phaser.Events.EventEmitter {
     if (taps <= 0) return 0;
     const chance = Math.min(1, this.critChance);
     const averageHit = this.clickDamage * (1 - chance + chance * this.critMultiplier);
-    return ((taps * averageHit) / this.blockMaxHp) * this.oreValue * this.luckMultiplier;
+    return ((taps * averageHit) / this.plainBlockHp) * this.oreValue * this.luckMultiplier;
   }
 
   // Everything together: helpers + tapping (live)
@@ -763,7 +929,7 @@ class Economy extends Phaser.Events.EventEmitter {
   }
 
   get coinsPerSecond() {
-    return (this.autoDps / this.blockMaxHp) * this.oreValue * this.luckMultiplier;
+    return (this.autoDps / this.plainBlockHp) * this.oreValue * this.luckMultiplier;
   }
 
   // --- Upgrades ---
@@ -813,6 +979,7 @@ class Economy extends Phaser.Events.EventEmitter {
     if (!this.spendCoins(this.costOf(id, amount))) return 0;
     const multiplierBefore = this.milestoneMultiplier(id);
     this.levels[id] += amount;
+    this.stat('upgrades', amount);
     this.emit('upgradeBought', id, amount);
     // Milestone reached? (e.g. level 25 → double power)
     const multiplierAfter = this.milestoneMultiplier(id);
@@ -907,6 +1074,7 @@ class Economy extends Phaser.Events.EventEmitter {
       booksBoughtTier: { ...this.booksBought },
       dailyDay: this.dailyDay,
       dailyStreak: this.dailyStreak,
+      meta: saveMeta(this.meta),
     };
   }
 
@@ -1030,6 +1198,9 @@ class Economy extends Phaser.Events.EventEmitter {
     this.blockHp = hp > 0 && hp <= this.blockMaxHp ? hp : this.blockMaxHp;
     // Core reached? (also for old saves that were already deeper)
     this.coreReached = data.coreReached === true || this.layer >= CORE_LAYER;
+    this.meta = loadMeta(data.meta);
+    this.meta.bestStreak = Math.max(this.meta.bestStreak, this.dailyStreak);
+    this.noteDepth();
     this.emit('change');
   }
 
@@ -1055,8 +1226,14 @@ class Economy extends Phaser.Events.EventEmitter {
 
   // One tap on the block. multiplier: combo and crit bonus (from GameScene)
   // crit: was it a critical hit? → bonus XP and a chance of a shard
-  hitBlock(multiplier = 1, crit = false) {
+  hitBlock(multiplier = 1, crit = false, special = null) {
     this.usePickaxe();
+    this.stat('taps');
+    this.lastTapAt = Date.now();
+    if (this.mod?.id === 'ice' && this.mod.thaw > 0 && --this.mod.thaw === 0) this.emit('thawed');
+    if (special === 'weak') this.hitShield();
+    if (!special && crit) special = 'crit';
+    if (crit) this.stat('crits');
     // Remember taps (for the live "per second" display)
     const now = Date.now();
     this.tapTimes.push(now);
@@ -1067,11 +1244,12 @@ class Economy extends Phaser.Events.EventEmitter {
       this.addXp(FORGE.xpPerCrit);
       this.addShards(this.rollShards(FORGE.shardChanceCrit * this.shardBonus));
     }
-    return this.damageBlock(this.clickDamage * multiplier, { fromClick: true });
+    return this.damageBlock(this.clickDamage * multiplier, { fromClick: true, special });
   }
 
   // Called every frame: helpers dig automatically (dt = seconds since the last frame)
   update(dt) {
+    this.updateMod(dt);
     const dps = this.autoDps;
     if (dps > 0) this.damageBlock(dps * dt);
     this.marketTimer += dt;
@@ -1084,6 +1262,28 @@ class Economy extends Phaser.Events.EventEmitter {
     if (this.spinTimer >= this.spinInterval) {
       this.spinTimer -= this.spinInterval;
       this.addSpins(1);
+    }
+  }
+
+  // Boss timer (runs away when time is up), rematch, lava healing
+  updateMod(dt) {
+    const mod = this.mod;
+    if (mod?.id === 'boss') {
+      mod.seconds -= dt;
+      if (mod.seconds <= 0) {
+        this.mod = null;
+        this.bossCooldown = BOSS.rematchSeconds;
+        this.blockHp = Math.min(this.blockHp, this.blockMaxHp);
+        this.emit('bossEscaped');
+      }
+    } else if (mod?.id === 'lava' && Date.now() - this.lastTapAt > 1000) {
+      this.blockHp = Math.min(this.blockMaxHp, this.blockHp + this.blockMaxHp * TRAITS.lava.regenPerSecond * dt);
+    } else if (!mod && this.bossCooldown > 0) {
+      this.bossCooldown -= dt;
+      if (this.bossCooldown <= 0 && this.bossDue) {
+        this.startBoss();
+        this.blockHp = this.blockMaxHp;
+      }
     }
   }
 
@@ -1110,9 +1310,10 @@ class Economy extends Phaser.Events.EventEmitter {
     return this.dailyDay !== localDay();
   }
 
-  // Streak after claiming today: +1 if yesterday was claimed, else back to 1
+  // Streak after claiming today: +1 if yesterday was claimed; after a missed day only one step back
   get dailyNextStreak() {
-    return this.dailyDay === localDay() - 1 ? this.dailyStreak + 1 : 1;
+    if (this.dailyDay === 0) return 1;
+    return this.dailyDay === localDay() - 1 ? this.dailyStreak + 1 : Math.max(1, this.dailyStreak - 1);
   }
 
   // Reward for a streak day (1, 2, …; repeats after the last DAILY entry)
@@ -1123,6 +1324,7 @@ class Economy extends Phaser.Events.EventEmitter {
       spins: day.spins,
       shards: Math.round(day.shards * this.shardBonus * this.rewardScale),
       xpLevels: 0,
+      antimatter: day.antimatter ?? 0,
     };
   }
 
@@ -1134,14 +1336,17 @@ class Economy extends Phaser.Events.EventEmitter {
     for (const key of Object.keys(reward)) reward[key] *= multiplier;
     this.dailyStreak = streak;
     this.dailyDay = localDay();
+    this.meta.bestStreak = Math.max(this.meta.bestStreak, streak);
+    this.stat('daysClaimed');
     this.claimSlotReward(reward);
+    this.antimatter += reward.antimatter;
     return reward;
   }
 
   // --- Slot machine ---
 
   get spinInterval() {
-    return Math.max(60, SLOT.spinEverySeconds - this.treeBonus('spinTime'));
+    return Math.max(60, SLOT.spinEverySeconds - this.treeBonus('spinTime')) / eventMultiplier('spins');
   }
 
   get maxOfflineSeconds() {
@@ -1187,6 +1392,7 @@ class Economy extends Phaser.Events.EventEmitter {
   spinSlot(bet = 1) {
     if (this.spins < bet) return null;
     this.spins -= bet;
+    this.stat('slotSpins');
     // Roll the result
     let roll = Math.random();
     let outcome = SLOT.outcomes[SLOT.outcomes.length - 1].id;
@@ -1243,8 +1449,20 @@ class Economy extends Phaser.Events.EventEmitter {
   // Returns the number of destroyed blocks.
   // quiet = true: no 'blockDestroyed' event (e.g. for offline income,
   // otherwise huge numbers would fly out of the rock when coming back).
-  damageBlock(amount, { quiet = false, fromClick = false } = {}) {
+  damageBlock(amount, { quiet = false, fromClick = false, special = null } = {}) {
     let remaining = amount;
+    // A trait changes how much of the damage counts against THIS block (the leftover counts in full)
+    const factor = this.mod ? this.modFactor(fromClick, special) : 1;
+    if (factor !== 1) {
+      if (amount * factor < this.blockHp) {
+        this.blockHp -= amount * factor;
+        this.emit('change');
+        return 0;
+      }
+      remaining = Math.max(1e-9, amount - this.blockHp / factor);
+      this.blockHp = 0;
+    }
+    const brokenMods = [];
     let totalCount = 0;
     let totalReward = 0;
     let anyLucky = false;
@@ -1262,7 +1480,9 @@ class Economy extends Phaser.Events.EventEmitter {
 
       // The current block breaks …
       remaining -= this.blockHp;
-      const maxHp = this.blockMaxHp;
+      const brokenMod = this.mod;
+      this.mod = null;
+      const maxHp = this.plainBlockHp;
       // … and maybe more full blocks (but only up to the end of the layer)
       const blocksLeftInLayer = this.blocksNeeded - this.blocksInLayer;
       const extra = Math.min(Math.floor(remaining / maxHp), blocksLeftInLayer - 1);
@@ -1279,6 +1499,10 @@ class Economy extends Phaser.Events.EventEmitter {
       }
 
       totalReward += this.oreValue * (count + luckyCount * this.luckyValue);
+      if (brokenMod) {
+        totalReward += this.oreValue * (brokenMod.reward - 1);
+        brokenMods.push(brokenMod.id);
+      }
       // The first destroyed block was golden → 10× ore for this block
       if (this.goldenBlock) {
         totalReward += this.oreValue * (this.goldenMultiplier - 1);
@@ -1309,6 +1533,12 @@ class Economy extends Phaser.Events.EventEmitter {
     }
 
     this.blocksDestroyed += totalCount;
+    this.stat('blocks', totalCount);
+    if (wasGolden) this.stat('golden');
+    if (layersGained > 0) {
+      this.stat('layers', layersGained);
+      this.noteDepth();
+    }
     this.addCoins(totalReward);
 
     // XP and sometimes Arcane Shards (mostly when breaking blocks yourself)
@@ -1333,6 +1563,9 @@ class Economy extends Phaser.Events.EventEmitter {
     // (the 5th block of every run is golden for sure – a jackpot in the first seconds)
     const fifthBlock = this.blocksDestroyed >= 5 && this.blocksDestroyed - totalCount < 5;
     this.goldenBlock = fifthBlock || Math.random() < this.goldenChance;
+    this.rollBlockMod();
+    this.blockHp = this.blockMaxHp;
+    for (const id of brokenMods) this.onModBroken(id, quiet);
     if (!quiet) {
       this.emit('blockDestroyed', { count: totalCount, reward: totalReward, lucky: anyLucky, golden: wasGolden });
       if (this.goldenBlock) this.emit('goldenBlock');
@@ -1378,11 +1611,6 @@ function validNumber(value, fallback) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-
-// Local calendar day as a whole number (changes at the player's midnight)
-export function localDay(date = new Date()) {
-  return Math.floor((date.getTime() - date.getTimezoneOffset() * 60000) / 86400000);
-}
 
 // A handle's ability as text, e.g. "Crit +3%"
 export function abilityText(handle, level) {

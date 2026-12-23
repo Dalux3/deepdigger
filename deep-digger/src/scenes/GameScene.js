@@ -12,6 +12,12 @@
 import { PALETTE, css } from '../art/palette.js';
 import { layerDef, CORE_LAYER } from '../config/worlds.js';
 import { ENCHANTMENTS, FORGE, WEAK_SPOT } from '../config/balance.js';
+import { TRAITS, BOSS_LOOK } from '../config/traits.js';
+import { WeakSpots } from '../objects/WeakSpots.js';
+import { Pickups } from '../objects/Pickups.js';
+import { CaveEvents } from '../objects/CaveEvents.js';
+import { CHARGE, COMBO_TIERS, GEMS, TOOL_STATS } from '../config/active.js';
+import * as Progress from '../systems/Progress.js';
 import { DEBUG, BALANCE, HANDLES, PICKAXE_HEADS, SLOT } from '../config/balance.js';
 import { t, layerName, worldName, TITLE_FONT } from '../config/texts.js';
 import { economy } from '../systems/Economy.js';
@@ -106,9 +112,29 @@ export class GameScene extends Phaser.Scene {
     // Treasure chests: the first one after 20 seconds at the earliest
     this.chest = null;
     this.lastChestTime = this.time.now - (BALANCE.chestCooldownSeconds - 20) * 1000;
-    this.weakSpot = null;
-    this.scheduleWeakSpot();
+    this.weakSpots = new WeakSpots(this, {
+      onAllHit: (count) => this.onAllHit(count),
+    });
+    this.shownMod = null;
+    this.pickups = new Pickups(this);
+    this.caveEvents = new CaveEvents(this);
+    this.holdPointer = null; // pointer that is holding the rock (charged strike / drill)
+    this.chargeRing = this.add.image(0, 0, 'ring').setTint(PALETTE.gold).setDepth(30).setVisible(false);
+    this.input.on('pointerup', this.onPointerUp, this);
+    this.events.once('shutdown', () => this.input.off('pointerup', this.onPointerUp, this));
+    economy.on('abilityCombo', this.onAbilityCombo, this);
+    this.events.once('shutdown', () => economy.off('abilityCombo', this.onAbilityCombo, this));
+    this.modLabel = this.add
+      .text(0, 0, '', { fontFamily: TITLE_FONT, fontSize: '24px', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 6 })
+      .setOrigin(0.5)
+      .setDepth(41)
+      .setVisible(false);
 
+    economy.on('bossStart', this.onBossStart, this);
+    economy.on('bossEscaped', this.onBossEscaped, this);
+    economy.on('shieldHit', this.onShieldHit, this);
+    economy.on('thawed', this.onThawed, this);
+    economy.on('traitBroken', this.onTraitBroken, this);
     economy.on('blockDestroyed', this.onBlockDestroyed, this);
     economy.on('layerChanged', this.onLayerChanged, this);
     economy.on('milestone', this.onMilestone, this);
@@ -119,6 +145,7 @@ export class GameScene extends Phaser.Scene {
     economy.on('handleLevelUp', this.onHandleLevelUp, this);
     economy.on('headLevelUp', this.onHeadLevelUp, this);
     this.events.once('shutdown', () => {
+      for (const [name, handler] of [['bossStart', this.onBossStart], ['bossEscaped', this.onBossEscaped], ['shieldHit', this.onShieldHit], ['thawed', this.onThawed], ['traitBroken', this.onTraitBroken]]) economy.off(name, handler, this);
       economy.off('shards', this.onShards, this);
       economy.off('xpLevelUp', this.onXpLevelUp, this);
       economy.off('handleLevelUp', this.onHandleLevelUp, this);
@@ -193,6 +220,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.updateHpBar();
+    this.updateHold(time);
+    this.weakSpots.update(time);
+    this.updateMod(time);
     this.bgRays.setVisible(!PERF.low);
     this.shaft.update(dt);
     this.rock.animate(time, dt);
@@ -238,6 +268,8 @@ export class GameScene extends Phaser.Scene {
     const now = this.time.now;
     const x = pointer.worldX;
     const y = pointer.worldY;
+    this.holdPointer = pointer;
+    this.holdStart = now;
 
     // Combo: tap fast in a row → every tap +2 % damage (max. double)
     this.combo = now - this.lastHitTime <= BALANCE.comboWindowMs ? this.combo + 1 : 1;
@@ -248,16 +280,18 @@ export class GameScene extends Phaser.Scene {
     if (this.combo % BALANCE.feverEveryCombo === 0 && economy.startFever()) this.startFeverFx();
 
     // Weak spot hit? → counts as a crit and hits much harder
-    const spot = this.weakSpot;
-    const weak = Boolean(spot) && Phaser.Math.Distance.Between(x, y, spot.x, spot.y) <= WEAK_SPOT.radius * this.rock.scale;
-    if (weak) this.hitWeakSpot();
+    const weakHit = this.weakSpots.hit(x, y);
+    const weak = Boolean(weakHit);
+    if (weak) this.hitWeakSpot(weakHit);
 
     // Critical hit: rare, very strong strike
     const crit = weak || Math.random() < economy.critChance;
-    const multiplier = comboBonus * (crit ? economy.critMultiplier : 1) * (weak ? economy.weakSpotMultiplier : 1);
+    const multiplier = comboBonus * (crit ? economy.critMultiplier : 1) * (weak ? economy.weakSpotMultiplier * (weakHit.perfect ? economy.perfectMultiplier : 1) : 1);
     const superCrit = crit && economy.critChance > 1; // above 100 % → stronger crit
     const damage = economy.clickDamage * multiplier;
-    const destroyed = economy.hitBlock(multiplier, crit);
+    const destroyed = economy.hitBlock(multiplier, crit, weak ? 'weak' : null);
+    economy.record('hit', Math.floor(damage));
+    economy.record('combo', this.combo);
 
     // Damage number where the tap was (big and orange on a crit) – less often while spamming
     if (this.canShowText('damage', 70)) {
@@ -281,6 +315,7 @@ export class GameScene extends Phaser.Scene {
     swingEffects.pickaxeSwing(x, y, this.pickaxeGlowColor(), pickaxeTextureKey(this, economy.pickaxeHead.id, economy.equippedHandle));
 
     if (crit) {
+      if (!weak && Math.random() < GEMS.critChance) this.pickups.spawn(x, y, 1);
       audio.crit();
       // "CRIT!" at most every 0.4 s (otherwise on every tap at 100 % crit); a weak spot shows its own text
       if (!weak && this.canShowText('crit', 400)) {
@@ -309,58 +344,196 @@ export class GameScene extends Phaser.Scene {
     this.showCombo();
   }
 
-  // --- Weak spot ---
+  // --- Hold the rock: charged strike (pickaxe, dynamite) or drilling (drill) ---
 
-  scheduleWeakSpot() {
-    const [min, max] = WEAK_SPOT.everySeconds;
-    this.time.delayedCall(Phaser.Math.FloatBetween(min, max) * 1000, () => this.spawnWeakSpot());
+  updateHold(time) {
+    const pointer = this.holdPointer;
+    if (!pointer || !pointer.isDown) {
+      this.chargeReady = false;
+      this.chargeRing.setVisible(false);
+      this.holdPointer = null;
+      return;
+    }
+    const held = time - this.holdStart;
+    if (economy.meta.tool === 'drill') {
+      if (held > 250 && time - (this.drillAt ?? 0) > 120) {
+        this.drillAt = time;
+        economy.lastTapAt = Date.now();
+        const damage = (economy.clickDamage / TOOL_STATS.drill.tap) * TOOL_STATS.drill.drill * 0.12;
+        economy.damageBlock(damage, { fromClick: true });
+        this.effects.chips(pointer.worldX, pointer.worldY, 2);
+        this.rock.shake(3, 80);
+        if (this.canShowText('drill', 120)) this.effects.sparkles(pointer.worldX, pointer.worldY, 2);
+      }
+      return;
+    }
+    if (held < 220) return;
+    const progress = Math.min(1, (held - 220) / (CHARGE.holdMs - 220));
+    const ready = progress >= 1;
+    this.chargeRing
+      .setVisible(true)
+      .setPosition(pointer.worldX, pointer.worldY)
+      .setScale(ready ? 0.9 + 0.12 * Math.sin(time / 50) : 2.2 - 1.3 * progress)
+      .setAlpha(0.4 + 0.5 * progress)
+      .setTint(ready ? 0xffffff : PALETTE.gold);
+    if (ready && !this.chargeReady) {
+      this.chargeReady = true;
+      audio.combo(25);
+      floatText(this, pointer.worldX, pointer.worldY - 70, t('chargeHint'), { key: 'charge', size: 34, color: PALETTE.gold, rise: 40, duration: 700 });
+    }
   }
 
-  // A glowing target somewhere on the rock; vanishes after a moment
-  spawnWeakSpot() {
-    if (this.weakSpot) return; // only one at a time (a second timer chain simply ends here)
-    // not during the first steps, and not while a new rock is still flying in
-    if (economy.tutorialStep < 3 || this.rock.emerging) return this.scheduleWeakSpot();
-    const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
-    const dist = Phaser.Math.FloatBetween(20, 75) * this.rock.scale;
-    const spot = this.add.image(this.rock.x + Math.cos(angle) * dist, this.rock.y + Math.sin(angle) * dist * 0.85, 'weakSpot');
-    const scale = 1.1 * this.rock.scale;
-    spot.setScale(0).setDepth(5);
-    this.tweens.add({ targets: spot, scale, duration: 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: spot, angle: 90, duration: 900, repeat: -1 });
-    this.weakSpot = spot;
-    spot.lifetime = this.time.delayedCall(WEAK_SPOT.lifetimeSeconds * 1000, () => {
-      if (this.weakSpot !== spot) return;
-      this.weakSpot = null;
-      this.tweens.killTweensOf(spot);
-      this.tweens.add({ targets: spot, scale: 0, alpha: 0, duration: 200, onComplete: () => spot.destroy() });
-      this.scheduleWeakSpot();
-    });
+  // Finger lifted: a full charge on the rock = big strike
+  onPointerUp(pointer) {
+    if (this.holdPointer !== pointer) return;
+    const held = this.time.now - this.holdStart;
+    this.holdPointer = null;
+    this.chargeRing.setVisible(false);
+    this.chargeReady = false;
+    if (economy.meta.tool === 'drill' || held < CHARGE.holdMs || this.time.now - (this.lastCharge ?? -Infinity) < CHARGE.cooldownMs) return;
+    if (Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, this.rock.x, this.rock.y) > 170 * this.rock.scale) return;
+    this.lastCharge = this.time.now;
+    const x = pointer.worldX;
+    const y = pointer.worldY;
+    economy.stat('charged');
+    const damage = economy.clickDamage * CHARGE.multiplier;
+    economy.hitBlock(CHARGE.multiplier, false, 'charged');
+    economy.record('hit', Math.floor(damage));
+    audio.crit();
+    this.effects.shockwave(x, y, PALETTE.gold, 1.4);
+    this.effects.explosion(x, y, 1.1);
+    this.effects.sparkles(x, y, 20);
+    this.effects.zoomPunch(0.05);
+    this.rock.shake(14, 180);
+    floatText(this, x, y - 60, t('charged'), { key: 'charged', size: 56, color: PALETTE.gold, rise: 100, duration: 1000 });
+    floatText(this, x, y - 10, `-${formatNumber(damage)}`, { size: 44, color: PALETTE.prestige, rise: 80, duration: 800 });
+    this.pickups.spawn(x, y, 2);
   }
 
-  // The rock it sits on is gone
+  // Both abilities running at once
+  onAbilityCombo() {
+    const paid = Progress.grant(economy, { coins: 8, shards: 3 });
+    audio.slotWinBig();
+    floatText(this, this.rock.x, this.rock.y - 150, t('abilityCombo'), { key: 'acombo', size: 62, color: PALETTE.pink, rise: 120, duration: 1400 });
+    floatText(this, this.rock.x, this.rock.y - 90, `+${formatNumber(paid.coins)}`, { size: 40, color: PALETTE.gold, icon: 'coin', rise: 100, duration: 1200 });
+    this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.gold, 1.6);
+    this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.settings, 1.1);
+    this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, 60);
+  }
+
+  // --- Weak spots (see objects/WeakSpots.js) ---
+
   dropWeakSpot() {
-    const spot = this.weakSpot;
-    if (!spot) return;
-    this.weakSpot = null;
-    spot.lifetime.remove();
-    this.tweens.killTweensOf(spot);
-    spot.destroy();
-    this.scheduleWeakSpot();
+    this.weakSpots.clear();
   }
 
-  hitWeakSpot() {
-    const spot = this.weakSpot;
-    this.weakSpot = null;
-    spot.lifetime.remove();
-    this.tweens.killTweensOf(spot);
+  // A weak spot was hit: effects (the damage comes from onRockHit)
+  hitWeakSpot(hit) {
     audio.combo(25);
-    floatText(this, spot.x, spot.y - 50, t('weakSpot'), { size: 46, color: PALETTE.pink, rise: 90, duration: 900 });
-    this.effects.shockwave(spot.x, spot.y, PALETTE.pink, 0.8);
-    this.effects.explosion(spot.x, spot.y, 0.6);
-    this.effects.sparkles(spot.x, spot.y, 18);
-    this.tweens.add({ targets: spot, scale: spot.scale * 2, alpha: 0, duration: 250, onComplete: () => spot.destroy() });
-    this.scheduleWeakSpot();
+    economy.stat('weakHits');
+    floatText(this, hit.x, hit.y - 50, t(hit.vein ? 'veinHit' : hit.perfect ? 'perfect' : 'weakSpot'), {
+      size: 46,
+      color: hit.perfect || hit.vein ? PALETTE.gold : PALETTE.pink,
+      rise: 90,
+      duration: 900,
+    });
+    this.effects.shockwave(hit.x, hit.y, PALETTE.pink, 0.8);
+    this.effects.explosion(hit.x, hit.y, hit.perfect ? 0.9 : 0.6);
+    this.effects.sparkles(hit.x, hit.y, 18);
+    this.pickups.spawn(hit.x, hit.y, hit.vein ? 4 : hit.perfect ? 3 : 2);
+    if (hit.perfect) {
+      economy.stat('perfect');
+      this.effects.burst(hit.x, hit.y, 20);
+    }
+  }
+
+  // Every spot of a group was hit in time: bonus coins
+  onAllHit(count) {
+    audio.slotWinBig();
+    const coins = economy.slotCoins(4 * count, 12 * count);
+    economy.addCoins(coins);
+    floatText(this, this.rock.x, this.rock.y - 150, t('allHit', { n: count }), { key: 'allhit', size: 58, color: PALETTE.gold, rise: 130, duration: 1300 });
+    floatText(this, this.rock.x, this.rock.y - 90, `+${formatNumber(coins)}`, { size: 44, color: PALETTE.gold, icon: 'coin', rise: 110, duration: 1200 });
+    this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, 40);
+    const ui = this.scene.get('UIScene');
+    if (ui?.coinsPanel) this.effects.flyCoins(this.rock.x, this.rock.y - 40, ui.coinTarget(), 8, () => ui.bumpCoins(false));
+  }
+
+  // --- Special blocks (traits and bosses, see config/traits.js) ---
+
+  // Every frame: look of the rock, label below it, particles
+  updateMod(time) {
+    const mod = economy.mod;
+    const id = mod?.id ?? null;
+    if (id !== this.shownMod) {
+      this.shownMod = id;
+      this.rock.setTrait(id && id !== 'boss' ? TRAITS[id] : id ? BOSS_LOOK : null);
+      if (id) this.tweens.add({ targets: this.modLabel, scale: { from: 1.5, to: 1 }, duration: 300, ease: 'Back.easeOut' });
+    }
+    this.modLabel.setVisible(Boolean(mod));
+    if (!mod) return;
+    const rock = this.rock;
+    if (id === 'ghost') rock.visual.setAlpha(economy.ghostPhased ? 0.3 : 1);
+    if (time - (this.modTextAt ?? 0) > 150) {
+      this.modTextAt = time;
+      let tag = t(`mod_${id}`);
+      if (id === 'boss') tag = mod.shield > 0 ? t('mod_boss', { s: Math.ceil(mod.seconds), n: mod.shield }) : t('mod_boss_open', { s: Math.ceil(mod.seconds) });
+      if (id === 'ice') tag = mod.thaw > 0 ? t('mod_ice', { n: mod.thaw }) : t('mod_ice_open');
+      this.modLabel.setText(tag);
+      this.modLabel.setColor(css(id === 'boss' ? PALETTE.prestige : (TRAITS[id]?.color ?? PALETTE.textLight)));
+    }
+    if (time - (this.modFxAt ?? 0) > 450) {
+      this.modFxAt = time;
+      const spread = () => Phaser.Math.Between(-90, 90) * rock.scale;
+      if (id === 'glitter') this.effects.sparkles(rock.x + spread(), rock.y + spread(), 3);
+      if (id === 'lava') this.effects.embers(rock.x + spread(), rock.y + spread(), 3);
+      if (id === 'boss') this.effects.sparkles(rock.x + spread(), rock.y + spread(), 2);
+    }
+  }
+
+  onBossStart() {
+    audio.slotWinBig();
+    this.effects.shakeCamera(350, 0.008);
+    this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.prestige, 1.4);
+    floatText(this, this.rock.x, this.rock.y - 110, t('bossStart'), { key: 'boss', size: 76, color: PALETTE.prestige, rise: 90, duration: 1300 });
+  }
+
+  onBossEscaped() {
+    audio.fail();
+    floatText(this, this.rock.x, this.rock.y - 110, t('bossEscaped'), { key: 'boss', size: 40, color: PALETTE.textLight, rise: 70, duration: 1500 });
+  }
+
+  onShieldHit(left) {
+    floatText(this, this.rock.x, this.rock.y - 150, left > 0 ? t('shieldHit', { n: left }) : t('shieldDown'), {
+      key: 'shield',
+      size: left > 0 ? 38 : 56,
+      color: PALETTE.settings,
+      rise: 80,
+      duration: 1000,
+    });
+    if (left === 0) this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.settings, 1.4);
+  }
+
+  onThawed() {
+    floatText(this, this.rock.x, this.rock.y - 110, t('thawed'), { key: 'thaw', size: 50, color: 0x9adcff, rise: 80, duration: 900 });
+    this.effects.shockwave(this.rock.x, this.rock.y, 0x9adcff, 1.2);
+  }
+
+  // A special block broke: big message
+  onTraitBroken({ id, first }) {
+    const boss = id === 'boss';
+    this.effects.shockwave(this.rock.x, this.rock.y, boss ? PALETTE.prestige : TRAITS[id].color, boss ? 1.8 : 1.3);
+    this.effects.confetti(getGameLayout(viewSize(this).width, viewSize(this).height).playWidth, boss ? 120 : 50);
+    if (boss) this.effects.shakeCamera(500, 0.012);
+    floatText(this, this.rock.x, this.rock.y - 120, boss ? t('bossDefeated') : t('rockBroken', { name: t(`trait_${id}`), m: TRAITS[id].reward }), {
+      key: 'trait',
+      size: boss ? 70 : 44,
+      color: boss ? PALETTE.gold : TRAITS[id].color,
+      rise: 120,
+      duration: 1500,
+    });
+    if (first) floatText(this, this.rock.x, this.rock.y - 40, t('newAlbum'), { key: 'album', size: 32, color: PALETTE.pink, rise: 90, duration: 1700 });
+    audio.slotWinBig();
   }
 
   // Ability started (button in the UI): big text and a punch
@@ -402,6 +575,14 @@ export class GameScene extends Phaser.Scene {
     this.comboDisplay.setAlpha(1).setScale(1.35);
     this.tweens.add({ targets: this.comboDisplay, scale: 1 + Math.min(combo, 100) / 250, duration: 140, ease: 'Back.easeOut' });
 
+    if (combo === 10) economy.stat('combos10');
+    const tier = COMBO_TIERS.find((x) => x.at === combo);
+    if (tier) {
+      const paid = Progress.grant(economy, tier.reward);
+      floatText(this, this.rock.x + 90, this.rock.y - 90, t('comboTier', { n: combo }), { key: 'tier', size: 34, color, rise: 100, duration: 1300 });
+      floatText(this, this.rock.x + 90, this.rock.y - 50, `+${formatNumber(paid.coins)}`, { size: 36, color: PALETTE.gold, icon: 'coin', rise: 100, duration: 1300 });
+      this.pickups.spawn(this.rock.x, this.rock.y, Math.min(4, 1 + Math.floor(combo / 25)));
+    }
     if ([10, 25, 50, 100, 200, 500].includes(combo)) {
       audio.combo(combo);
       this.effects.burst(this.comboDisplay.x, this.comboDisplay.y, 30);
@@ -882,6 +1063,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   openChest(chest) {
+    economy.stat('chests');
     const reward = economy.chestReward;
     economy.addCoins(reward);
     // + a free spin for the slot machine
@@ -940,11 +1122,12 @@ export class GameScene extends Phaser.Scene {
     this.effects.resize(w, h);
 
     const layout = getGameLayout(w, h);
-    this.textCeiling = layout.layerBarY + 40; // rising texts end below the layer and XP bars
+    this.textCeiling = layout.layerBarY + 66; // rising texts end below the layer and XP bars
     this.rock.setPosition(layout.rockX, layout.rockY).setScale(layout.rockScale);
     this.shaft.resize(layout.rockX, layout.rockY, w, h);
     if (this.bgRays) this.bgRays.setPosition(layout.rockX, layout.rockY).setScale(layout.landscape ? 3.6 : 2.8);
     this.hpBar.setBarWidth(layout.landscape ? 280 : 250).setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale);
+    this.modLabel.setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale - 36);
     this.comboDisplay.setPosition(
       Math.min(layout.rockX + 170, layout.playWidth - 80),
       layout.rockY - 130 * layout.rockScale

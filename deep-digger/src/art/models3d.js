@@ -606,3 +606,65 @@ export function buildChunk(size, seed) {
 export function drawChunk3d(ctx, size, seed) {
   ctx.drawImage(snapshot(buildChunk(size, seed), size * 2, size * 2), 0, 0, size, size);
 }
+
+// --- Stock icons for the ore market ---
+
+const STOCK_TONES = {
+  copper: [0xffc08a, 0xe8884a, 0x8a4a22],
+  iron: [0xd2dae4, 0x8a98a8, 0x454e5c],
+  silver: [0xffffff, 0xcdd8e6, 0x7c8aa0],
+  gems: [0xb8f4ff, 0x4cc4f0, 0x1f6aa8],
+  gold: [0xfff0a0, 0xffc830, 0xa8680a],
+  antimatter: [0xe4c0ff, 0xa060ee, 0x4a2492],
+  uranium: [0xd2ffb8, 0x62e04a, 0x1f7a2a],
+  voidstone: [0xa890ff, 0x4a3a8a, 0x160e30],
+};
+
+// One small turning-free 3D model per stock (rendered once into an icon)
+export function buildStock(id, size) {
+  const random = seeded(id.length * 977 + id.charCodeAt(0));
+  const scene = new T.Scene();
+  const tones = STOCK_TONES[id] ?? STOCK_TONES.copper;
+  const u = size * 0.3; // unit length
+  let geometry;
+  let tilt = [0.55, 0.7, 0.12];
+  let stretch = [1, 1, 1];
+  if (id === 'copper') geometry = lumpy(new T.IcosahedronGeometry(u * 1.1, 0), random, 0.5);
+  else if (id === 'iron' || id === 'silver' || id === 'gold') {
+    // ingot: a square frustum, stretched
+    geometry = new T.CylinderGeometry(u * 0.78, u * 1.1, u * 0.8, 4, 1);
+    stretch = [1.55, 1, 0.95];
+    tilt = [0.7, 0.35, 0.1];
+  } else if (id === 'gems') {
+    geometry = new T.OctahedronGeometry(u * 1.0, 0);
+    stretch = [1, 1.35, 1];
+  } else if (id === 'uranium') {
+    geometry = new T.CylinderGeometry(u * 0.55, u * 0.55, u * 1.7, 6, 1);
+    tilt = [0.45, 0.4, 0.5];
+  } else if (id === 'antimatter') {
+    geometry = new T.OctahedronGeometry(u * 0.95, 0);
+    stretch = [0.8, 1.55, 0.8];
+  } else {
+    geometry = new T.DodecahedronGeometry(u * 1.1, 0);
+  }
+  const mesh = ink(toon(geometry, tones, random), 1.14);
+  mesh.scale.set(...stretch);
+  mesh.position.set(size / 2, size / 2, 0);
+  mesh.rotation.set(...tilt);
+  scene.add(mesh);
+  if (id === 'uranium') {
+    // glowing cap
+    const cap = ink(toon(new T.CylinderGeometry(u * 0.62, u * 0.62, u * 0.3, 6, 1), [0xffffff, 0xd8ff7a, 0x6ab020], random), 1.14);
+    cap.position.set(size / 2, size / 2, 0);
+    cap.rotation.set(...tilt);
+    cap.translateY(u * 0.95);
+    scene.add(cap);
+  }
+  const camera = new T.OrthographicCamera(0, size, size, 0, -1000, 1000);
+  camera.position.z = 500;
+  return { scene, camera };
+}
+
+export function drawStock3d(ctx, id, size) {
+  ctx.drawImage(snapshot(buildStock(id, size), size * 2, size * 2), 0, 0, size, size);
+}
