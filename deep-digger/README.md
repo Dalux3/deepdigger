@@ -59,6 +59,10 @@ Das Spiel braucht keinen eigenen Server und kein Internet für Phaser oder Schri
 | Bereich | Kurz |
 |---|---|
 | Graben | Tippen, Combo, FEVER (alle 60 Combo-Tipps 8 Sek. ×3 Münzen), Krit (über 100 % = stärkere Krits), goldene Felsen, Schatzkisten |
+| Mine & Tiefe | 6 Felsgruppen (Erde, Stein, Erz, Kristall, Lava, Kern) mit eigenem Hintergrund (Lichtkegel, 2 Parallax-Ebenen, Staub, `art/backdrops.js` + `objects/Backdrop.js`), eigene Felsform und Bruch-Effekt pro Gruppe, Tiefenanzeige in Metern („Lava in 38 m“, `ui/DepthGauge.js`) |
+| Tap-Combo | 10 Tipps in 3 Sek. = ×2 Tap-Schaden für 5 Sek., 25 Tipps in 5 Sek. = ×3 (`COMBO_BOOST` in `config/active.js`, Anzeige `ui/ComboMeter.js`) |
+| Tiefe Expedition | Einmal pro Tag (Progress → Play, ab Schicht 2): ein extra zäher Fels mit Datums-Look, 120 Sek. Zeit, Kiste als Preis; Serie: ein verpasster Tag behält sie, zwei setzen zurück (`EXPEDITION` in `config/traits.js`, `meta.expedition`) |
+| Pop-ups | Alles, was sich von selbst öffnet, läuft über `ui/PopupQueue.js`: nie beim Tippen, nie zwei gleichzeitig, Reihenfolge nach Wichtigkeit. Jedes Fenster: rotes X, Tippen daneben, Escape |
 | Tägliche Belohnung | 7-Tage-Serie (Münzen, Drehs, Shards, Tag 7 auch Antimaterie), Tag verpasst = Serie −1 (min. Tag 1), ×2 per Video |
 | Ziele & Fortschritt | Zielkette (17 Schritte) unter der XP-Leiste, 3 Tages- und 3 Wochen-Quests mit Bonus, 22 Erfolgsreihen mit Belohnung, Sammel-Album; Knöpfe schalten nach und nach frei (`UNLOCKS` in `progress.js`) |
 | Aktives Spielen | Sondersteine (Riese, Glitzer, verflucht, Panzer, Eis, Lava, Geist), Boss alle 10 Schichten (Schild nur durch Schwachstellen), mehrere Schwachstellen mit Rhythmus-Ring (PERFECT), wandernde Erzader, halten = Aufladeschlag/Bohrer, Combo-Stufen, Fähigkeiten-Kombo, Edelsteine zum Antippen |
@@ -67,7 +71,7 @@ Das Spiel braucht keinen eigenen Server und kein Internet für Phaser oder Schri
 | Spielstil | Pfad (Klick / Helfer / Ausgewogen) und Werkzeug (Spitzhacke / Bohrer / Dynamit) im Fenster „Progress“ → Style; Records-Tab (lokal) |
 | Wochen-Events | Wechseln wöchentlich: Shard-Rausch, Goldene Woche, XP-Fest, Glücksdrehs (`Calendar.js`) |
 | Comeback & News | ≥ 7 Tage weg: Geschenk-Fenster; pro Update (`UPDATE.version`) „What's new“ mit Geschenk; Einladen-Knopf (CrazyGames) |
-| Shop | Spitzhacke, 8 Helfer, Lucky Clover, Crit Charm; alle 25 Stufen ×2 |
+| Shop | Spitzhacke, 8 Helfer, Lucky Clover, Crit Charm; alle 25 Stufen ×2; ab 9 Einträgen Tabs (Tools, Helpers, Luck), „Best value“-Marke, einheitliche Symbole, Preisknopf zeigt bei ×10/Max die Gesamtkosten |
 | Spitzhacken | 9 Köpfe, 6 Holzgriffe mit je einer Fähigkeit; Stufen durch Benutzen oder „Train“ |
 | Rune Forge | XP-Stufen + Arcane Shards → Runentisch, Tomes (aufrüstbar), Amboss (anwenden, verschmelzen, verkaufen) |
 | Welten | 5 Welten à 24 Schichten; am Kern Weltwechsel für Antimaterie |
@@ -103,7 +107,7 @@ Dazu eine Werbung beim Weltwechsel.
 | Musik / Sounds | `src/systems/Music.js`, `src/systems/AudioManager.js` |
 | Werbung / Plattform | `src/systems/PlatformSDK.js` |
 
-**Test** für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`, für Ziele/Quests/Sondersteine/Markt: `node tests/progress.test.mjs`
+**Test** für Pop-ups, Freischaltungen, Speicher-Umstellung, Combo, Tiefe, Expedition: `node tests/polish.test.mjs`; für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`, für Ziele/Quests/Sondersteine/Markt: `node tests/progress.test.mjs`
 
 **Debug-Modus** (`DEBUG = true` in `balance.js`): Taste **D** = viele Münzen, **L** = nächste
 Schicht, **C** = Schatzkiste. Vor dem Veröffentlichen wieder auf `false` stellen.

@@ -128,7 +128,7 @@ export const COLLECTION_REWARDS = {
 };
 
 // --- Update news: shown once per update, with a small gift ---
-export const UPDATE = { version: 2, reward: { coins: 60, shards: 40, spins: 5, levels: 2 } };
+export const UPDATE = { version: 3, reward: { coins: 60, shards: 40, spins: 5, levels: 2 } };
 // Players away this many days get a comeback gift
 export const COMEBACK = { days: 7, reward: { coins: 150, shards: 60, spins: 5, antimatter: 2 } };
 

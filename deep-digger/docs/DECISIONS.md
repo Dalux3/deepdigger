@@ -39,3 +39,7 @@ Where the brief was unclear, the most conservative option was taken. One line ea
 - **Streak:** finishing on day D keeps the streak if the last day was D-1 or D-2 (one missed day), otherwise it restarts at 1. Saved in `meta.expedition` (old saves load with zeros, no migration needed).
 - **F3:** the daily reward window says what tomorrow gives ("Come back tomorrow for 120 coins + 3 spins"). There are no skins in the game, so the example in the brief became coins/spins/antimatter.
 - **F4:** the menu shows "Reach the Core" with a bar; percent = current layer / core layer of the run.
+
+## Package G – cleanup
+- `dist/` is not in git, so nothing was deleted: the 14 older `SUBMIT-*` folders and 3 old ZIPs moved to `../backups/dist-old/` (outside the game folder, also ignored by git). `dist/` keeps the two newest submit folders, `covers/` and `upload/`.
+- The stray folder `C:gamesIdle-Clicker-Spieldeep-digger.claude` (created by a path typo; only a copy of two `Bash(...)` permissions) moved to `../backups/stray-claude-settings-folder/`. The real `.claude/` settings were not touched.

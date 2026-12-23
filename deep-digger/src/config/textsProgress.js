@@ -228,10 +228,10 @@ export const PROGRESS_TEXTS = {
 
   // Welcome windows
   newsTitle: "What's new",
-  news_1: 'Goals, quests and awards',
-  news_2: 'Boss rocks and special rocks',
-  news_3: 'Cave events and mini games',
-  news_4: 'A bigger ore market',
+  news_1: 'A calmer start, no pop-ups while you tap',
+  news_2: 'New mine backgrounds for every depth',
+  news_3: 'Tap combos and a clearer shop',
+  news_4: 'Daily Deep Expedition with a streak',
   newsOk: 'Great!',
   comebackTitle: 'Welcome back!',
   comebackText: 'You were away {n} days. A gift for you!',
