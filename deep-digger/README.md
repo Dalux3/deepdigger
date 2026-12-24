@@ -63,6 +63,8 @@ Das Spiel braucht keinen eigenen Server und kein Internet für Phaser oder Schri
 | Tap-Combo | 10 Tipps in 3 Sek. = ×2 Tap-Schaden für 5 Sek., 25 Tipps in 5 Sek. = ×3 (`COMBO_BOOST` in `config/active.js`, Anzeige `ui/ComboMeter.js`) |
 | Tiefe Expedition | Einmal pro Tag (Progress → Play, ab Schicht 2): ein extra zäher Fels mit Datums-Look, 120 Sek. Zeit, Kiste als Preis; Serie: ein verpasster Tag behält sie, zwei setzen zurück (`EXPEDITION` in `config/traits.js`, `meta.expedition`) |
 | Pop-ups | Alles, was sich von selbst öffnet, läuft über `ui/PopupQueue.js`: nie beim Tippen, nie zwei gleichzeitig, Reihenfolge nach Wichtigkeit. Jedes Fenster: rotes X, Tippen daneben, Escape |
+| Einstellungen | Töne/Musik in 4 Stufen, Blitze, Wackeln, Zahlenformat (1.5K / 1,500), Sprache Englisch/Deutsch (`config/textsDe.js`), Ziele automatisch abholen, Laden links (Querformat) |
+| Spielerhilfen | Fertige Ziele: goldener Chip, nach 8 Sek. automatisch abgeholt; „BUY“ beim ersten Kauf; einmalige Hinweise; Beschriftungen unter den Knöpfen; „Gespeichert ✓“; 3 Sicherungen des Spielstands |
 | Tägliche Belohnung | 7-Tage-Serie (Münzen, Drehs, Shards, Tag 7 auch Antimaterie), Tag verpasst = Serie −1 (min. Tag 1), ×2 per Video |
 | Ziele & Fortschritt | Zielkette (17 Schritte) unter der XP-Leiste, 3 Tages- und 3 Wochen-Quests mit Bonus, 22 Erfolgsreihen mit Belohnung, Sammel-Album; Knöpfe schalten nach und nach frei (`UNLOCKS` in `progress.js`) |
 | Aktives Spielen | Sondersteine (Riese, Glitzer, verflucht, Panzer, Eis, Lava, Geist), Boss alle 10 Schichten (Schild nur durch Schwachstellen), mehrere Schwachstellen mit Rhythmus-Ring (PERFECT), wandernde Erzader, halten = Aufladeschlag/Bohrer, Combo-Stufen, Fähigkeiten-Kombo, Edelsteine zum Antippen |
@@ -106,6 +108,8 @@ Dazu eine Werbung beim Weltwechsel.
 | Eigene Bilder statt Code-Grafiken | Bild in `assets/` legen und Namen in `assets/manifest.json` eintragen |
 | Musik / Sounds | `src/systems/Music.js`, `src/systems/AudioManager.js` |
 | Werbung / Plattform | `src/systems/PlatformSDK.js` |
+
+**Erste Sitzung automatisch testen** (braucht Chrome, ca. 4 Min.): `node tests/ux/run.mjs . desk after 3` bzw. `phone`.
 
 **Test** für Pop-ups, Freischaltungen, Speicher-Umstellung, Combo, Tiefe, Expedition: `node tests/polish.test.mjs`; für Speichern und Tageswechsel: `node tests/save.test.mjs`, für Grafik-Automatik und Rundungen: `node tests/quality.test.mjs`, für Ziele/Quests/Sondersteine/Markt: `node tests/progress.test.mjs`
 

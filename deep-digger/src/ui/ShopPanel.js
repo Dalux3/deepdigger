@@ -121,6 +121,8 @@ export class ShopPanel {
       const fromRight = this.amountButtons.length - 1 - i;
       button.setButtonSize(bw, bh).setPosition(x + width - 20 - bw / 2 - fromRight * (bw + 12), y + HEADER_HEIGHT / 2);
     });
+    // Longer titles (German "LADEN") must not run under the buttons
+    this.title.setScale(Math.min(1, (width - 50 - 3 * (bw + 12)) / this.title.width));
 
     for (const item of this.items) item.setCardWidth(width - PAD * 2);
     this.list.x = x + PAD;

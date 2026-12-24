@@ -1210,8 +1210,8 @@ export class GameScene extends Phaser.Scene {
     this.comboMeter.place(layout.rockX, layout.rockY, layout.rockScale, layout.landscape);
     this.modLabel.setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale - 36);
     this.comboDisplay.setPosition(
-      Math.min(layout.rockX + 170, layout.playRight - 80),
-      layout.rockY - 100 * layout.rockScale
+      Math.min(layout.rockX + 190, layout.playRight - 80),
+      layout.rockY - 50 * layout.rockScale // clear of the goal chip
     );
     if (this.crystal) {
       const spot = this.crystalSpot();

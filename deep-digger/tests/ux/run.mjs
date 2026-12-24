@@ -125,7 +125,7 @@ try {
       if (await chipCovered()) stats.chipCovered++;
       // Control: a pickaxe put on top of the chip must be noticed, or the test proves nothing
       if (round === 1) {
-        const found = await run(`const p = ui.effects.chop.pickaxe; window.__was = [p.texture.key, p.originX, p.originY, p.scaleX, p.scaleY]; p.setTexture('__WHITE').setOrigin(0.5).setDisplaySize(90, 24).setPosition(ui.goalChip.x, ui.goalChip.y).setAngle(0).setDepth(999).setVisible(true); return true;`) && (await chipCovered());
+        const found = await run(`const p = ui.effects.chop.pickaxe; window.__was = [p.texture.key, p.originX, p.originY, p.scaleX, p.scaleY]; p.setTexture('__WHITE').setOrigin(0.5).setDisplaySize(90, 24).setPosition(ui.goalChip.x, ui.goalChip.y).setAngle(0).setAlpha(1).setDepth(999).setVisible(true); return true;`) && (await chipCovered());
         await run(`const [key, ox, oy, sx, sy] = window.__was; ui.effects.chop.pickaxe.setTexture(key).setOrigin(ox, oy).setScale(sx, sy).setDepth(900).setVisible(false);`);
         if (!found) problems.push('pixel test is blind: a pickaxe on the chip was not detected');
       }

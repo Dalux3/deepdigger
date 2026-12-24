@@ -43,3 +43,19 @@ Where the brief was unclear, the most conservative option was taken. One line ea
 ## Package G – cleanup
 - `dist/` is not in git, so nothing was deleted: the 14 older `SUBMIT-*` folders and 3 old ZIPs moved to `../backups/dist-old/` (outside the game folder, also ignored by git). `dist/` keeps the two newest submit folders, `covers/` and `upload/`.
 - The stray folder `C:gamesIdle-Clicker-Spieldeep-digger.claude` (created by a path typo; only a copy of two `Bash(...)` permissions) moved to `../backups/stray-claude-settings-folder/`. The real `.claude/` settings were not touched.
+
+# UX round (2026-12-24)
+
+- `PROMPT-POLISH.md` does not exist in the project; package P = the previous polish round (A–H), which is already in place.
+- **Depth gauge:** the bug came from naming groups like layers ("Stone" group at 100 m, "Stone" layer at 50 m). The gauge now names the next *layer* (`layerStartDepth`).
+- **Coins/sec:** the income without helpers is your own tapping; the tooltip says "Helpers · Your taps" (there is no passive layer bonus).
+- **Combo texts** are limited to two, 28 px (34 px golden/damage), 0.6 s. Big one-off messages (boss, expedition, layer banner) keep their size but stay below the HUD.
+- **Tabs** from 7 items on; "Special" holds the rebirth helpers and only shows after a world change.
+- **Locked items:** shop items unlock by coins earned, not by layer, so the hint says "earn N coins".
+- **Left-handed** only changes landscape; in portrait the shop is at the bottom anyway.
+- **60-second rule:** applies to break ads, the world-change ad and the 2x button. Reward buttons inside start windows the player sees (offline, daily) stay: the player asks for them.
+- **German** is a choice in the settings, English stays the default. Missing keys fall back to English.
+- **Focus loss** mutes the sound; digging goes on (idle game). Tab hidden already paused.
+- **Backups:** the last three readable session starts are kept and used if the save is unreadable. All new settings have defaults, so the save version stays 2.
+- **What's new** window not bumped: unknown whether build -g was published; no second gift.
+- Screenshots were compared at the end of the round, not after every package.

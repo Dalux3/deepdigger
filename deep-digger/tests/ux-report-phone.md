@@ -4,16 +4,16 @@ Clean: no problems.
 
 ```json
 {
-  "taps": 475,
-  "buys": 19,
+  "taps": 500,
+  "buys": 20,
   "chipChecks": 7,
   "chipCovered": 0,
   "modalWhileTapping": 0,
-  "gaugeChecks": 19,
+  "gaugeChecks": 20,
   "layer": 4,
   "goals": 2,
-  "blocks": 270,
+  "blocks": 278,
   "open": null,
-  "levels": "mole 19"
+  "levels": "mole 20"
 }
 ```
