@@ -18,6 +18,7 @@ export function newMeta() {
     mini: { day: 0, plays: {} }, // mini games played today
     bestStreak: 0,
     eventSeen: -1, // week number whose event was announced
+    hints: {}, // one-time hints already shown (max button, nudge)
     unlocked: {}, // buttons that appeared (and stay) – see UNLOCKS in config/progress.js
     expedition: { last: 0, streak: 0, best: 0 }, // Daily Deep Expedition: last day done, streak, best streak
   };
@@ -54,6 +55,7 @@ export function loadMeta(raw) {
   meta.mini = { day: Math.floor(count(raw.mini?.day)), plays: counts(raw.mini?.plays) };
   meta.bestStreak = Math.floor(count(raw.bestStreak));
   meta.unlocked = flags(raw.unlocked);
+  meta.hints = flags(raw.hints);
   const x = raw.expedition ?? {};
   meta.expedition = { last: Math.floor(count(x.last)), streak: Math.floor(count(x.streak)), best: Math.floor(count(x.best)) };
   meta.eventSeen = typeof raw.eventSeen === 'number' ? Math.floor(raw.eventSeen) : -1;

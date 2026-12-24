@@ -44,6 +44,11 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.setChipWidth(this.chipWidth);
   }
 
+  setPosition(x, y) {
+    this.homeY = y;
+    return super.setPosition(x, y);
+  }
+
   setChipWidth(width) {
     this.chipWidth = width;
     this.setSize(width, HEIGHT);
@@ -65,7 +70,7 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.goal = goal;
     const count = Progress.claimableCount(economy);
     const text = goal ? t(`goal_${goal.def.id}`, { n: goal.target }) : t('progress');
-    const counter = goal ? (goal.done ? t('claim') : `${formatNumber(goal.value)}/${formatNumber(goal.target)}`) : '';
+    const counter = goal ? (goal.done ? `${t('claim')} 🎁` : `${formatNumber(goal.value)}/${formatNumber(goal.target)}`) : '';
     const key = `${text}|${counter}|${count}`;
     if (key === this.shown) return;
     this.shown = key;
@@ -79,9 +84,16 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.fill.setFillStyle(goal?.done ? PALETTE.gold : PALETTE.clover);
     this.badge.setVisible(count > 0);
     this.badgeText.setText(String(count));
-    // Done goal: the chip pulses
-    this.scene.tweens.killTweensOf(this);
-    this.setScale(1);
-    if (goal?.done) this.scene.tweens.add({ targets: this, scale: 1.06, duration: 420, yoyo: true, repeat: -1 });
+    // Done goal: the chip turns gold and hops every 3 s
+    this.bg.setTint(goal?.done ? 0xffd860 : 0xffffff);
+    if (this.hop) {
+      this.hop.stop();
+      this.hop = null;
+      this.y = this.homeY;
+    }
+    if (goal?.done) {
+      this.homeY = this.y;
+      this.hop = this.scene.tweens.add({ targets: this, y: this.y - 10, scale: { from: 1, to: 1.08 }, duration: 180, yoyo: true, repeat: -1, repeatDelay: 2640 });
+    } else this.setScale(1);
   }
 }

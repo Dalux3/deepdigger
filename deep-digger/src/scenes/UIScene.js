@@ -3,7 +3,7 @@
 // Runs at the same time as GameScene.
 
 import { PALETTE, css } from '../art/palette.js';
-import { t, layerName, worldName, TITLE_FONT } from '../config/texts.js';
+import { t, layerName, worldName, TITLE_FONT, FONT_FAMILY } from '../config/texts.js';
 import { Button, CLOSE_STYLE } from '../ui/Button.js';
 import { showGuide } from '../ui/HelpGuide.js';
 import { showStats } from '../ui/StatsModal.js';
@@ -34,12 +34,14 @@ import { floatText } from '../ui/FloatingText.js';
 import { formatDuration } from '../ui/format.js';
 import { GoalChip } from '../ui/GoalChip.js';
 import { DepthGauge } from '../ui/DepthGauge.js';
+import { prefs } from '../systems/Prefs.js';
 import { showProgress } from '../ui/ProgressModal.js';
 import * as Progress from '../systems/Progress.js';
 import { currentEvent } from '../systems/Calendar.js';
 
 // The display is recalculated at most every 100 ms. The helpers change the
 // coins every frame – redrawing everything 60 times per second would be wasteful.
+const AUTO_CLAIM_MS = 8000;
 const REFRESH_INTERVAL = 100;
 
 export class UIScene extends Phaser.Scene {
@@ -313,6 +315,8 @@ export class UIScene extends Phaser.Scene {
     // Next goal under the XP row; tapping opens the progress window (or claims a finished goal)
     this.goalChip = new GoalChip(this, (done) => this.onGoalTap(done));
     this.depthGauge = new DepthGauge(this);
+    // Displays lie above the swinging pickaxe (900) and effects – they stay readable while tapping
+    [this.hudBack, this.coinsPanel, this.perSecPanel, this.depthPanel, this.layerBar, this.xpRow, this.goalChip].forEach((o, i) => o.setDepth(i ? 911 : 910));
     this.unlockState = '';
     Progress.refreshQuests(economy);
 
@@ -336,6 +340,27 @@ export class UIScene extends Phaser.Scene {
       economy.off('change', markDirty);
       economy.off('upgradeBought', refreshNow);
     });
+
+    // Every bottom-bar icon says what it does; badges explain themselves on hover
+    this.captions = [[this.muteButton, 'capSound'], [this.boostButton, 'capAd'], [this.helpButton, 'capHelp'], [this.pickaxeButton, 'capTools'], [this.statsButton, 'capStats']].map(([button, key]) => ({
+      button,
+      text: this.add.text(0, 0, t(key, { min: BALANCE.boostMinutes }), { fontFamily: FONT_FAMILY, fontSize: '15px', fontStyle: '700', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 }).setOrigin(0.5).setDepth(6),
+    }));
+    this.addTip(this.pickaxeButton, 'tipPickaxe');
+    this.addTip(this.slotButton, 'tipSlot');
+    this.addTip(this.forgeButton, 'tipForge');
+    this.addTip(this.treeButton, 'tipTree');
+
+    // First purchase: say what it did. Remembered for the nudge below
+    this.lastBuyAt = this.time.now;
+    const onBought = (id) => {
+      this.lastBuyAt = this.time.now;
+      if (Object.values(economy.levels).reduce((sum, level) => sum + level, 0) !== 1) return;
+      const rock = this.scene.get('GameScene').rock;
+      floatText(this, rock.x, rock.y - 90, t(id === 'pickaxe' ? 'firstPickaxe' : 'firstHelper'), { size: 30, color: PALETTE.gold, rise: 50, duration: 2500 });
+    };
+    economy.on('upgradeBought', onBought);
+    this.events.once('shutdown', () => economy.off('upgradeBought', onBought));
 
     this.updateUnlocks(); // which buttons exist yet? (before the first layout)
     // CrazyGames "Invite" button while playing
@@ -390,6 +415,8 @@ export class UIScene extends Phaser.Scene {
       Progress.refreshQuests(economy); // new day or week → new quests
       this.goalChip.refresh();
       this.depthGauge.refresh();
+      this.watchGoal(time);
+      this.nudge(time);
     }
     if (this.dirty && time - this.lastRefresh >= REFRESH_INTERVAL) {
       this.refresh();
@@ -544,6 +571,7 @@ export class UIScene extends Phaser.Scene {
   updateUnlocks() {
     const ids = ['pickaxe', 'abilities', 'slot', 'boost', 'market', 'forge'];
     const flags = Object.fromEntries(ids.map((id) => [id, Progress.isUnlocked(economy, id)]));
+    flags.boost = flags.boost && PlatformSDK.adsAllowed(); // CrazyGames: no ad offers in the first minute
     const state = ids.map((id) => (flags[id] ? 1 : 0)).join('');
     this.unlocked = flags;
     if (state === this.unlockState) return;
@@ -563,6 +591,47 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
+  // A finished goal: chime once, claim by itself after 8 s (if that is on and no window is open)
+  watchGoal(time) {
+    const goal = this.goalChip.goal;
+    if (!goal?.done) {
+      this.doneGoal = null;
+      return;
+    }
+    const id = `${goal.def.id}:${goal.target}`;
+    if (this.doneGoal !== id) {
+      this.doneGoal = id;
+      this.doneSince = time;
+      audio.ding();
+    } else if (prefs.autoClaim && time - this.doneSince > AUTO_CLAIM_MS && !this.windowOpen()) {
+      this.onGoalTap(true);
+    }
+  }
+
+  // Small explanation while the pointer is on a button (only when its badge shows)
+  addTip(button, key) {
+    button.on('pointerover', () => {
+      this.tip?.destroy();
+      const badge = { tipPickaxe: this.pickaxeAlert, tipSlot: this.slotBadge, tipForge: this.forgeAlert, tipTree: this.treeAlert }[key];
+      if (!badge.visible) return;
+      const x = Phaser.Math.Clamp(button.x, 120, viewSize(this).width - 120);
+      this.tip = this.add
+        .text(x, button.y - button.btnHeight / 2 - 10, t(key), { fontFamily: FONT_FAMILY, fontSize: '17px', fontStyle: '700', color: css(PALETTE.textLight), backgroundColor: css(PALETTE.outline), padding: { x: 8, y: 4 } })
+        .setOrigin(0.5, 1)
+        .setDepth(920);
+    });
+    button.on('pointerout', () => this.tip?.destroy());
+  }
+
+  // Lots of coins, nothing bought for a minute: point at the shop, once
+  nudge(time) {
+    if (economy.meta.hints.nudge || time - this.lastBuyAt < 60000 || this.windowOpen()) return;
+    if (economy.coins < 10 * Math.min(economy.costOf('pickaxe'), economy.costOf('mole'))) return;
+    economy.meta.hints.nudge = 1;
+    const shop = getGameLayout(viewSize(this).width, viewSize(this).height).shop;
+    floatText(this, shop.x + shop.width / 2, shop.y + 120, t('nudgeBuy'), { size: 30, color: PALETTE.gold, rise: 40, duration: 3500 });
+  }
+
   // Goal chip tapped: finished goal → claim with a little show, otherwise open the window
   onGoalTap(done) {
     if (!done) return this.openProgress();
@@ -571,6 +640,7 @@ export class UIScene extends Phaser.Scene {
     audio.levelUp();
     saveGame();
     this.effects.burst(this.goalChip.x, this.goalChip.y, 28);
+    if (paid.coins > 0) this.effects.flyCoins(this.goalChip.x, this.goalChip.y, this.coinTarget(), 8, () => this.bumpCoins(false));
     floatText(this, this.goalChip.x, this.goalChip.y + 40, t('claimedToast'), { size: 34, color: PALETTE.gold, rise: 70, duration: 1200 });
     this.goalChip.refresh();
   }
@@ -682,6 +752,7 @@ export class UIScene extends Phaser.Scene {
       return button;
     };
     const neutral = { color: PALETTE.neutral, colorDark: PALETTE.neutralDark };
+    const caption = (x, y, key) => modal.panel.add(this.add.text(x, y + 34, t(key), { fontFamily: TITLE_FONT, fontSize: '20px', color: css(PALETTE.textLight), stroke: css(PALETTE.outline), strokeThickness: 4 }).setOrigin(0.5));
     make(-95, -95, t('menu'), () => (modal.close(), this.menuButton.onClick()), { fontSize: 34, ...neutral });
     const sound = make(95, -95, '', () => (this.toggleMute(), sound.setIconTexture(this.isMuted() ? 'soundOff' : 'soundOn')), {
       icon: this.isMuted() ? 'soundOff' : 'soundOn',
@@ -690,6 +761,9 @@ export class UIScene extends Phaser.Scene {
     });
     make(-95, 20, '?', () => (modal.close(), showGuide(this)), { fontSize: 46, color: PALETTE.settings, colorDark: PALETTE.settingsDark });
     make(95, 20, '', () => (modal.close(), showStats(this)), { icon: 'statsIcon', iconSize: 56, ...neutral });
+    caption(95, -95, 'capSound');
+    caption(-95, 20, 'capHelp');
+    caption(95, 20, 'capStats');
     make(0, 130, t('close'), () => modal.close(), { width: 220, height: 76, fontSize: 32, ...CLOSE_STYLE });
   }
 
@@ -822,13 +896,13 @@ export class UIScene extends Phaser.Scene {
     if (layout.landscape) {
       // A row at the bottom left
       const row = [
-        [this.menuButton, 130], [this.muteButton, 70], [this.boostButton, 130], [this.forgeButton, 130],
+        [this.menuButton, 130], [this.muteButton, 70], [this.boostButton, 170], [this.forgeButton, 130],
         [this.helpButton, 64], [this.pickaxeButton, 70], [this.statsButton, 70],
       ].filter(([button]) => button.visible);
       let cursor = layout.menuButton.x - 65;
       for (const [button, width] of row) {
-        button.setButtonSize(width, 60).setPosition(cursor + width / 2, layout.menuButton.y);
-        cursor += width + 16;
+        button.setButtonSize(width, 56).setPosition(cursor + width / 2, layout.menuButton.y - 10);
+        cursor += width + 12;
       }
       this.slotButton.setButtonSize(84, 76).setPosition(112, layout.rockY - 40);
       this.treeButton.setButtonSize(84, 76).setPosition(112, layout.rockY + 52);
@@ -851,6 +925,9 @@ export class UIScene extends Phaser.Scene {
       // Portrait: antimatter tree top right of the rock
       this.treeButton.setButtonSize(GRID_BUTTON, GRID_BUTTON, 52).setPosition(w - 16 - GRID_BUTTON / 2, 262);
       this.depthGauge.place('right', w - 14, 330, layout.rockY + 120);
+    }
+    for (const { button, text } of this.captions) {
+      text.setVisible(layout.landscape && button.visible).setPosition(button.x, button.y + 40);
     }
     corner(this.treeAlert, this.treeButton, 4);
     // Badges always at the top right corner of their button

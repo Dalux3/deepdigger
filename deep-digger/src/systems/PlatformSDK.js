@@ -78,6 +78,11 @@ export const PlatformSDK = {
     }
   },
 
+  // No ads and no ad offers in the first minute of a session
+  adsAllowed() {
+    return Date.now() - sessionStart >= 60000;
+  },
+
   setGame(phaserGame) {
     game = phaserGame;
   },
@@ -188,7 +193,7 @@ export const PlatformSDK = {
 
   // Ad in between (e.g. on a world change). The game always continues afterwards.
   showMidgameAd(onDone) {
-    if (!sdk || adPlaying) {
+    if (!sdk || adPlaying || !this.adsAllowed()) {
       if (onDone) onDone();
       return;
     }

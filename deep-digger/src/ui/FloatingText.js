@@ -9,15 +9,26 @@ import { PALETTE, css } from '../art/palette.js';
 import { TITLE_FONT } from '../config/texts.js';
 
 export function floatText(scene, x, y, message, options = {}) {
-  const size = options.size ?? 40;
+  // options.combo: tap feedback – small, short, at most two at a time, never above the rock
+  const combo = options.combo === true && scene.comboCeiling !== undefined;
+  const size = combo ? Math.min(options.size ?? 28, options.maxSize ?? 28) : options.size ?? 40;
   const color = options.color ?? PALETTE.textLight;
-  const rise = options.rise ?? 90; // how far the text floats up
-  const duration = options.duration ?? 800;
+  const rise = combo ? 30 : options.rise ?? 90; // how far the text floats up
+  const duration = combo ? 600 : options.duration ?? 800;
 
-  const ceiling = scene.textCeiling;
+  const ceiling = combo ? scene.comboCeiling : scene.textCeiling;
   if (ceiling) y = Math.max(y, ceiling + size * 0.6 + rise); // move the whole flight down
 
   const group = scene.add.container(x, y).setDepth(500);
+  if (combo) {
+    scene.comboTexts = (scene.comboTexts ?? []).filter((text) => text.active);
+    while (scene.comboTexts.length >= 2) {
+      const oldest = scene.comboTexts.shift();
+      scene.tweens.killTweensOf(oldest);
+      oldest.destroy();
+    }
+    scene.comboTexts.push(group);
+  }
   if (options.key) {
     scene.floatTexts ??= {};
     const previous = scene.floatTexts[options.key];

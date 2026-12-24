@@ -60,7 +60,7 @@ export class ShopItem extends Phaser.GameObjects.Container {
     const p = isPercent ? Math.round(upgrade.power * 1000) / 10 : formatNumber(upgrade.power);
     this.descText = scene.add.text(textX, 42, t(`upg_${upgrade.id}_desc`, { p }), {
       fontFamily: FONT_FAMILY,
-      fontSize: '19px',
+      fontSize: '20px',
       fontStyle: '600',
       color: css(PALETTE.textDark),
       lineSpacing: -3,
@@ -197,7 +197,7 @@ export class ShopItem extends Phaser.GameObjects.Container {
     const room = width - PAD * 3 - ICON_BOX;
     this.nameText.setScale(Math.min(1, (room - 56) / this.nameText.width));
     this.descText.setWordWrapWidth(room);
-    this.descText.setScale(Math.min(1, 48 / this.descText.height));
+    this.descText.setScale(Math.min(1, 50 / this.descText.height));
     return this;
   }
 
@@ -323,7 +323,9 @@ export class ShopItem extends Phaser.GameObjects.Container {
     const cost = economy.costOf(id, this.amount);
     // The amount ("x17") is shown small left of the button, the button only shows the price
     this.amountText.setText(this.amount > 1 ? `x${this.amount}` : '');
-    this.priceButton.setLabel(formatPrice(cost));
+    // Before the very first purchase the button says what it does
+    const first = economy.coins >= cost && Object.values(economy.levels).every((l) => !l);
+    this.priceButton.setLabel(first ? `${t('buyTag')} ${formatPrice(cost)}` : formatPrice(cost));
     this.setAffordable(economy.coins >= cost);
   }
 

@@ -7,8 +7,10 @@
 
 import { PALETTE, css } from '../art/palette.js';
 import { tapSlop } from './helpers.js';
+import { floatText } from './FloatingText.js';
 import { UPGRADES } from '../config/balance.js';
-import { t, TITLE_FONT } from '../config/texts.js';
+import { t, TITLE_FONT, FONT_FAMILY } from '../config/texts.js';
+import { formatPrice } from './format.js';
 import { economy } from '../systems/Economy.js';
 import { Button } from './Button.js';
 import { ShopItem, CARD_HEIGHT } from './ShopItem.js';
@@ -17,12 +19,14 @@ const HEADER_HEIGHT = 80;
 const PAD = 16;
 const CARD_GAP = 16;
 const TAB_HEIGHT = 58; // category tabs (only with more than TAB_AFTER cards)
-const TAB_AFTER = 8;
+const TAB_AFTER = 6;
 const TABS = [
   { id: 'tools', kinds: ['click', 'ability'] },
   { id: 'helpers', kinds: ['helper'] },
   { id: 'luck', kinds: ['luck', 'crit'] },
+  { id: 'special', kinds: ['rebirth'] }, // helpers that only exist after a world change
 ];
+const kindOf = (upgrade) => (upgrade.world ? 'rebirth' : upgrade.kind);
 
 export class ShopPanel {
   constructor(scene) {
@@ -68,6 +72,11 @@ export class ShopPanel {
     this.maskShape = scene.make.graphics({}, false);
     this.list.setMask(this.maskShape.createGeometryMask());
 
+    this.lockedText = scene.add
+      .text(0, 0, '', { fontFamily: FONT_FAMILY, fontSize: '19px', fontStyle: '700', color: css(PALETTE.textLight), align: 'center' })
+      .setOrigin(0.5)
+      .setAlpha(0.75);
+    this.list.add(this.lockedText);
     this.items = UPGRADES.map((upgrade) => {
       const item = new ShopItem(scene, this, upgrade);
       this.list.add(item);
@@ -128,7 +137,8 @@ export class ShopPanel {
     this.maskShape.fillStyle(0xffffff);
     this.maskShape.fillRect(this.viewport.x, this.viewport.y, this.viewport.width, this.viewport.height);
     const gap = 10;
-    const bw = (width - PAD * 2 - gap * (TABS.length - 1)) / TABS.length;
+    const count = economy.world > 0 ? TABS.length : TABS.length - 1;
+    const bw = (width - PAD * 2 - gap * (count - 1)) / count;
     this.tabButtons.forEach((button, i) => button.setButtonSize(bw, 46).setPosition(x + PAD + bw / 2 + i * (bw + gap), y + HEADER_HEIGHT + TAB_HEIGHT / 2 - 2));
   }
 
@@ -145,8 +155,10 @@ export class ShopPanel {
     // Many cards: category tabs (Tools · Helpers · Luck) instead of one long list
     const needTabs = unlocked.length > TAB_AFTER;
     const tabKinds = TABS.find((tab) => tab.id === this.tab)?.kinds ?? [];
-    const visible = needTabs ? unlocked.filter((item) => tabKinds.includes(item.upgrade.kind)) : unlocked;
-    const ids = `${visible.map((item) => item.upgrade.id).join(',')}|${needTabs ? this.tab : ''}`;
+    const visible = needTabs ? unlocked.filter((item) => tabKinds.includes(kindOf(item.upgrade))) : unlocked;
+    // The next hidden upgrade of this tab says what unlocks it
+    const locked = UPGRADES.filter((u, i) => (u.world ?? 0) <= economy.world && !this.isUnlocked(u, i) && (!needTabs || tabKinds.includes(kindOf(u)))).sort((a, b) => a.basePrice - b.basePrice)[0];
+    const ids = `${visible.map((item) => item.upgrade.id).join(',')}|${needTabs ? this.tab : ''}|${locked?.id ?? ''}`;
     if (!force && ids === this.visibleIds && unlockedIds === this.unlockedIds) return; // nothing changed
 
     // Upgrades that just got added get a "NEW!" badge (also when they sit in another tab)
@@ -163,7 +175,8 @@ export class ShopPanel {
       this.updateViewport();
     }
     this.tabButtons.forEach((button) => {
-      button.setVisible(needTabs);
+      // "Special" only once there is something in it
+      button.setVisible(needTabs && (button.tabId !== 'special' || economy.world > 0));
       button.setColors(button.tabId === this.tab ? PALETTE.shop : PALETTE.laser, button.tabId === this.tab ? PALETTE.shopDark : PALETTE.laserDark);
     });
 
@@ -173,6 +186,11 @@ export class ShopPanel {
       item.y = PAD + i * (CARD_HEIGHT + CARD_GAP);
     });
     this.contentHeight = PAD * 2 + visible.length * (CARD_HEIGHT + CARD_GAP) - CARD_GAP;
+    this.lockedText.setVisible(Boolean(locked));
+    if (locked) {
+      this.lockedText.setText(t('lockedUntil', { name: t(`upg_${locked.id}`), n: formatPrice(locked.basePrice * 0.4) })).setPosition((this.area.width - PAD * 2) / 2, this.contentHeight + 20);
+      this.contentHeight += 56;
+    }
     this.setScroll(this.scrollY);
   }
 
@@ -216,13 +234,17 @@ export class ShopPanel {
   markTabs() {
     for (const button of this.tabButtons) {
       const kinds = TABS.find((tab) => tab.id === button.tabId).kinds;
-      const hot = this.items.some((item, i) => this.isUnlocked(item.upgrade, i) && kinds.includes(item.upgrade.kind) && (item.affordable || item.newBadge.visible));
+      const hot = this.items.some((item, i) => this.isUnlocked(item.upgrade, i) && kinds.includes(kindOf(item.upgrade)) && (item.affordable || item.newBadge.visible));
       const label = `${t(`shopTab_${button.tabId}`)}${hot ? ' !' : ''}`;
       if (button.label?.text !== label) button.setLabel(label);
     }
   }
 
   setBuyAmount(amount) {
+    if (amount === 'max' && !economy.meta.hints.max) {
+      economy.meta.hints.max = 1;
+      floatText(this.scene, this.area.x + this.area.width / 2, this.area.y + 130, t('maxInfo'), { size: 22, color: PALETTE.gold, rise: 20, duration: 2600 });
+    }
     this.buyAmount = amount;
     this.updateAmountButtons();
     this.refresh();
@@ -276,6 +298,13 @@ export class ShopPanel {
     this.scrollbar.clear();
     this.scrollbar.fillStyle(PALETTE.outline, 0.6).fillRoundedRect(x, view.y + 4, 8, view.height - 8, 4);
     this.scrollbar.fillStyle(PALETTE.gold, 1).fillRoundedRect(x, Math.max(view.y + 4, thumbY), 8, Math.min(thumbH, view.height - 8), 4);
+    // More below: fade out the bottom edge and point down
+    if (this.scrollY >= maxScroll - 4) return;
+    const g = this.scrollbar;
+    g.fillGradientStyle(PALETTE.panel, PALETTE.panel, PALETTE.panel, PALETTE.panel, 0, 0, 0.95, 0.95).fillRect(view.x + 4, view.bottom - 46, view.width - 20, 46);
+    const cx = view.centerX;
+    g.fillStyle(PALETTE.outline, 1).fillTriangle(cx - 17, view.bottom - 24, cx + 17, view.bottom - 24, cx, view.bottom - 2);
+    g.fillStyle(PALETTE.gold, 1).fillTriangle(cx - 12, view.bottom - 21, cx + 12, view.bottom - 21, cx, view.bottom - 7);
   }
 
   setupScrolling() {

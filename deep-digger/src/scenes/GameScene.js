@@ -299,7 +299,7 @@ export class GameScene extends Phaser.Scene {
     if (boost) {
       audio.combo(boost >= 3 ? 50 : 25);
       this.effects.shockwave(this.rock.x, this.rock.y, PALETTE.gold, 1.4);
-      floatText(this, this.rock.x, this.rock.y - 150 * this.rock.scale, t('comboBoost', { n: boost }), { key: 'boost', size: 54, color: boost >= 3 ? PALETTE.prestige : PALETTE.gold, rise: 80, duration: 1000 });
+      floatText(this, this.rock.x, this.rock.y - 150 * this.rock.scale, t('comboBoost', { n: boost }), { combo: true, key: 'boost', size: 28, color: boost >= 3 ? PALETTE.prestige : PALETTE.gold, rise: 80, duration: 1000 });
     }
 
     // Weak spot hit? → counts as a crit and hits much harder
@@ -319,6 +319,8 @@ export class GameScene extends Phaser.Scene {
     // Damage number where the tap was (big and orange on a crit) – less often while spamming
     if (this.canShowText('damage', 70)) {
       floatText(this, x, y - 20, `-${formatNumber(damage)}`, {
+        combo: true,
+        maxSize: 34,
         size: crit ? 48 : 30,
         color: crit ? PALETTE.prestige : PALETTE.textLight,
         rise: crit ? 90 : 60,
@@ -343,6 +345,7 @@ export class GameScene extends Phaser.Scene {
       // "CRIT!" at most every 0.4 s (otherwise on every tap at 100 % crit); a weak spot shows its own text
       if (!weak && this.canShowText('crit', 400)) {
         floatText(this, x - 110, y - 40, t(superCrit ? 'superCrit' : 'crit'), {
+          combo: true,
           key: 'crit',
           size: superCrit ? 50 : 44,
           color: superCrit ? PALETTE.pink : PALETTE.gold,
@@ -632,8 +635,8 @@ export class GameScene extends Phaser.Scene {
     const tier = COMBO_TIERS.find((x) => x.at === combo);
     if (tier) {
       const paid = Progress.grant(economy, tier.reward);
-      floatText(this, this.rock.x + 90, this.rock.y - 90, t('comboTier', { n: combo }), { key: 'tier', size: 34, color, rise: 100, duration: 1300 });
-      floatText(this, this.rock.x + 90, this.rock.y - 50, `+${formatNumber(paid.coins)}`, { size: 36, color: PALETTE.gold, icon: 'coin', rise: 100, duration: 1300 });
+      floatText(this, this.rock.x + 90, this.rock.y - 90, t('comboTier', { n: combo }), { combo: true, key: 'tier', size: 28, color, rise: 100, duration: 1300 });
+      floatText(this, this.rock.x + 90, this.rock.y - 50, `+${formatNumber(paid.coins)}`, { combo: true, color: PALETTE.gold, icon: 'coin' });
       this.pickups.spawn(this.rock.x, this.rock.y, Math.min(4, 1 + Math.floor(combo / 25)));
     }
     if ([10, 25, 50, 100, 200, 500].includes(combo)) {
@@ -641,8 +644,9 @@ export class GameScene extends Phaser.Scene {
       this.effects.burst(this.comboDisplay.x, this.comboDisplay.y, 30);
       this.effects.shockwave(this.comboDisplay.x, this.comboDisplay.y, color, 0.8);
       floatText(this, this.rock.x, this.rock.y - 40, t('comboMilestone', { n: combo }), {
+        combo: true,
         key: 'combo',
-        size: 56,
+        size: 28,
         color,
         rise: 140,
         duration: 1300,
@@ -773,8 +777,10 @@ export class GameScene extends Phaser.Scene {
     this.effects.sparkles(this.rock.x, this.rock.y, 20);
     if (this.banner) return; // the layer banner has the stage
     floatText(this, this.rock.x, this.rock.y - 150, t('goldenRock'), {
+      combo: true,
+      maxSize: 34,
       key: 'golden',
-      size: 40,
+      size: 34,
       color: PALETTE.gold,
       rise: 60,
       duration: 1400,
@@ -835,6 +841,8 @@ export class GameScene extends Phaser.Scene {
       this.rock.shake(12, 160);
       screenFlash(this, 0xffdc64, BALANCE.flashStrength, 250);
       floatText(this, this.rock.x, this.rock.y + (this.banner ? 130 : 60), t('goldenBreak', { m: economy.goldenMultiplier }), {
+        combo: true,
+        maxSize: 34,
         key: 'golden',
         size: 60,
         color: PALETTE.gold,
@@ -1189,6 +1197,7 @@ export class GameScene extends Phaser.Scene {
     const layout = getGameLayout(w, h);
     this.textCeiling = layout.layerBarY + 88; // rising texts end below the layer and XP bars
     this.rock.setPosition(layout.rockX, layout.rockY).setScale(layout.rockScale);
+    this.comboCeiling = layout.rockY - 150 * layout.rockScale - 20; // tap texts never climb higher
     this.shaft.resize(layout.rockX, layout.rockY, w, h);
     this.backdrop.resize(layout.rockX, layout.rockY, w, h, layout.rockScale);
     if (this.backdrop.group < 0) this.backdrop.setLayer(economy.layer);
@@ -1198,7 +1207,7 @@ export class GameScene extends Phaser.Scene {
     this.modLabel.setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale - 36);
     this.comboDisplay.setPosition(
       Math.min(layout.rockX + 170, layout.playWidth - 80),
-      layout.rockY - 130 * layout.rockScale
+      layout.rockY - 100 * layout.rockScale
     );
     if (this.crystal) {
       const spot = this.crystalSpot();

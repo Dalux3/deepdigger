@@ -5,6 +5,10 @@
 // Usage:
 //   new TreasureChest(scene, x, y, lifetimeSeconds, (chest) => { … reward … });
 
+import { PALETTE, css } from '../art/palette.js';
+import { t, TITLE_FONT } from '../config/texts.js';
+import { economy } from '../systems/Economy.js';
+
 export class TreasureChest extends Phaser.GameObjects.Container {
   constructor(scene, x, y, lifetimeSeconds, onOpen) {
     super(scene, x, y);
@@ -40,6 +44,16 @@ export class TreasureChest extends Phaser.GameObjects.Container {
 
     scene.add.existing(this);
     this.setDepth(50);
+
+    // The first three chests say what to do
+    if (economy.statCount('chests') < 3) {
+      const label = scene.add
+        .text(0, -78, t('chestTap'), { fontFamily: TITLE_FONT, fontSize: '30px', color: css(PALETTE.gold), stroke: css(PALETTE.outline), strokeThickness: 7 })
+        .setOrigin(0.5);
+      this.add(label);
+      scene.tweens.add({ targets: [label, this.image], scale: 1.15, duration: 420, yoyo: true, repeat: -1 });
+      this.once('destroy', () => scene.tweens.killTweensOf(label));
+    }
 
     // Stop all of the chest's animations when it disappears
     this.once('destroy', () => {

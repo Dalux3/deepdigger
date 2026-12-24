@@ -146,12 +146,21 @@ export class Tutorial {
 
     // Step 1: point at the shop's buy button as soon as you can afford it
     // Step 2: after 30 taps point at the Mole ("helpers dig for you")
-    if (step === 1 && economy.coins < economy.costOf('pickaxe')) return null;
+    if (step === 1 && economy.coins < Math.min(economy.costOf('pickaxe'), economy.costOf('mole'))) return null;
     if (step === 2 && economy.statCount('taps') < 30) return null;
-    const id = step === 1 ? 'pickaxe' : 'mole';
+    const id = step === 1 && economy.costOf('pickaxe') <= economy.costOf('mole') ? 'pickaxe' : 'mole';
     const position = this.scene.shop.buttonPosition(id);
     if (!position) return null;
+    if (step === 1) this.guide(position);
     return { x: position.x, y: position.y - 26, message: step === 1 ? t('tutBuy') : t('tutHelper') };
+  }
+
+  // A spark flies from the rock (where the eyes are) to the buy button, again and again
+  guide(to) {
+    if (this.spark?.active) return;
+    const rock = this.scene.scene.get('GameScene').rock;
+    this.spark = this.scene.add.image(rock.x, rock.y, 'sparkle').setDepth(1498).setScale(0.9);
+    this.scene.tweens.add({ targets: this.spark, x: to.x, y: to.y, angle: 270, duration: 750, ease: 'Sine.easeInOut', onComplete: () => this.scene.time.delayedCall(500, () => this.spark?.destroy()) });
   }
 
   setMessage(message) {

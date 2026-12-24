@@ -16,6 +16,8 @@ import { PlatformSDK } from './PlatformSDK.js';
 import { showOfflinePopup } from '../ui/OfflinePopup.js';
 import { popups } from '../ui/PopupQueue.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
+import { prefs, loadPrefs } from './Prefs.js';
+import { setLanguage } from '../config/texts.js';
 
 // Offline result that still has to be shown (or null)
 let pendingOffline = null;
@@ -31,6 +33,8 @@ export function loadGame() {
   const data = SaveManager.load();
   if (!data) return; // new game
   audio.applySettings(data.settings);
+  loadPrefs(data.settings);
+  setLanguage(prefs.lang);
   if (typeof data.settings?.flashes === 'boolean') flashSettings.on = data.settings.flashes;
   flashSettings.warningSeen = data.settings?.flashWarningSeen === true;
   economy.loadSaveData(data.economy);
@@ -46,7 +50,7 @@ export function saveGame(now = false) {
   return SaveManager.save(
     {
       economy: economy.toSaveData(),
-      settings: { ...audio.getSettings(), flashes: flashSettings.on, flashWarningSeen: flashSettings.warningSeen },
+      settings: { ...audio.getSettings(), ...prefs, flashes: flashSettings.on, flashWarningSeen: flashSettings.warningSeen },
     },
     now === true
   );

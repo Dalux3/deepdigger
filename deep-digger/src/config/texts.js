@@ -189,7 +189,7 @@ const TEXTS = {
     tutBuy: 'Buy your first upgrade!',
     tutHelper: 'Helpers dig for you!',
     // Rewarded videos
-    boostButton: '2x',
+    boostButton: '2x Coins',
     boostStarted: '2x COINS for {min} minutes!',
     doubleIt: 'Double it',
     watchAd: 'Watch',
