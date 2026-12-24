@@ -244,15 +244,15 @@ export function showGuide(scene, options = {}) {
         .setOrigin(0.5)
     );
     HANDLES.forEach((handle, i) => {
-      const y = -HEIGHT / 2 + 108 + i * 58;
+      const y = -HEIGHT / 2 + 96 + i * 40;
       const bg = scene.add.graphics();
       bg.fillStyle(PALETTE.creamDark, 1);
-      bg.fillRoundedRect(-WIDTH / 2 + 30, y - 25, WIDTH - 60, 52, 14);
-      const icon = scene.add.image(-WIDTH / 2 + 62, y, pickaxeTextureKey(scene, 'iron', handle.id)).setScale(0.17);
+      bg.fillRoundedRect(-WIDTH / 2 + 30, y - 18, WIDTH - 60, 36, 12);
+      const icon = scene.add.image(-WIDTH / 2 + 62, y, pickaxeTextureKey(scene, 'iron', handle.id)).setScale(0.13);
       const name = scene.add
         .text(-WIDTH / 2 + 95, y, t(`handle_${handle.id}`), {
           fontFamily: TITLE_FONT,
-          fontSize: '24px',
+          fontSize: '22px',
           color: css(handle.colorLight),
           stroke: css(PALETTE.outline),
           strokeThickness: 5,
@@ -261,7 +261,7 @@ export function showGuide(scene, options = {}) {
       const skill = scene.add
         .text(-WIDTH / 2 + 235, y, `${abilityText(handle, 1)} / Lv  ·  ${t(`wood_${handle.ability}`)}`, {
           fontFamily: FONT_FAMILY,
-          fontSize: '19px',
+          fontSize: '17px',
           fontStyle: '700',
           color: css(PALETTE.textDark),
         })

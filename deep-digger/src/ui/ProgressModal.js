@@ -50,9 +50,16 @@ export function showProgress(scene, { tab = 0 } = {}) {
   const listY = -HEIGHT / 2 + 146;
   const listHeight = HEIGHT - 146 - 96;
 
-  panel.add(
-    new Button(scene, 0, HEIGHT / 2 - 48, t('close'), () => modal.close(), { width: 220, height: 62, fontSize: 30, ...CLOSE_STYLE })
-  );
+  const closeButton = new Button(scene, 0, HEIGHT / 2 - 48, t('close'), () => modal.close(), { width: 220, height: 62, fontSize: 30, ...CLOSE_STYLE });
+  const allButton = new Button(scene, 140, HEIGHT / 2 - 48, '', () => {
+    const n = Progress.claimAll(economy);
+    if (!n) return;
+    audio.levelUp();
+    saveGame();
+    toast(t('claimedAll', { n }));
+    select(tabIndex, true);
+  }, { width: 320, height: 62, fontSize: 26, color: PALETTE.play, colorDark: PALETTE.playDark });
+  panel.add([closeButton, allButton]);
 
   // "Reward claimed!" rises in the middle of the window
   const toast = (message) => {
@@ -359,6 +366,10 @@ export function showProgress(scene, { tab = 0 } = {}) {
     const end = builders[index](0);
     list.setContentHeight(end + 8);
     list.setScroll(scroll);
+    // "Claim all" only when more than one reward waits
+    const waiting = Progress.rewardCount(economy);
+    allButton.setVisible(waiting > 1).setLabel(t('claimAll', { n: waiting }));
+    closeButton.x = waiting > 1 ? -180 : 0;
     tabButtons.forEach((button, i) =>
       i === index ? button.setColors(PALETTE.play, PALETTE.playDark) : button.setColors(PALETTE.neutral, PALETTE.neutralDark)
     );

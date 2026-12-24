@@ -210,6 +210,27 @@ export function discover(eco, group, id) {
 
 // --- Overview ---
 
+// Claims everything that waits (goals, quests, bonuses, awards, album). Returns how many.
+export function claimAll(eco) {
+  let n = 0;
+  let before;
+  do {
+    // another round: one claim can unlock the next (quest bonus, next goal)
+    before = n;
+    if (claimGoal(eco)) n++;
+    for (const e of questList(eco)) if (claimQuest(eco, e.kind, e.index)) n++;
+    for (const kind of ['daily', 'weekly']) if (claimQuestBonus(eco, kind)) n++;
+    for (const f of achievementList(eco)) for (const tier of f.tiers) if (claimAchievement(eco, f.def.id, tier.tier)) n++;
+    for (const r of collectionRewards(eco)) if (claimCollection(eco, r.key)) n++;
+  } while (n > before);
+  return n;
+}
+
+// What claimAll would pay out right now (without the expedition: that one is played, not claimed)
+export function rewardCount(eco) {
+  return claimableCount(eco) - (expeditionState(eco).ready && isUnlocked(eco, 'expedition') ? 1 : 0);
+}
+
 // How many things wait for a claim (badge on the progress button)
 export function claimableCount(eco) {
   let n = currentGoal(eco)?.done ? 1 : 0;

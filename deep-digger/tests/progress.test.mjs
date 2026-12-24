@@ -94,6 +94,16 @@ assert.equal(currentEvent(day + 7).def.id === currentEvent(day).def.id, false);
 assert.equal(weekOf(day + 7), weekOf(day) + 1);
 assert.ok(currentEvent(day).daysLeft >= 1 && currentEvent(day).daysLeft <= 7);
 
+{
+  // claim all: takes every waiting reward, a second run finds nothing
+  economy.meta.quests.items.forEach((item) => Object.assign(item, { base: -1e12, claimed: false }));
+  economy.meta.quests.dayBonus = false;
+  const waiting = P.rewardCount(economy);
+  assert.ok(waiting >= 3);
+  assert.ok(P.claimAll(economy) >= waiting + 1, 'the bonus opens up during the run');
+  assert.equal(P.rewardCount(economy), 0);
+  assert.equal(P.claimAll(economy), 0);
+}
 console.log('progress tests passed');
 
 // --- Special blocks ---

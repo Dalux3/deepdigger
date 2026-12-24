@@ -28,7 +28,7 @@ export class ComboMeter {
     this.y = y;
     this.scale = scale;
     this.landscape = landscape;
-    this.barY = y + 180 * scale + 38;
+    this.barY = y + 180 * scale + 30; // stays above the bottom buttons
     this.ring.setPosition(x, y);
     this.shown = '';
   }

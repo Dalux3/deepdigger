@@ -909,13 +909,13 @@ export class UIScene extends Phaser.Scene {
     if (layout.landscape) {
       // A row at the bottom left
       const row = [
-        [this.menuButton, 130], [this.muteButton, 70], [this.boostButton, 170], [this.forgeButton, 130],
-        [this.helpButton, 64], [this.pickaxeButton, 70], [this.statsButton, 70],
+        [this.menuButton, 110], [this.muteButton, 64], [this.boostButton, 150], [this.forgeButton, 124],
+        [this.helpButton, 60], [this.pickaxeButton, 64], [this.statsButton, 64],
       ].filter(([button]) => button.visible);
-      let cursor = layout.menuButton.x - 65;
+      let cursor = layout.menuButton.x - 75;
       for (const [button, width] of row) {
         button.setButtonSize(width, 56).setPosition(cursor + width / 2, layout.menuButton.y - 10);
-        cursor += width + 12;
+        cursor += width + 18; // room for the "!" badges
       }
       this.slotButton.setButtonSize(84, 76).setPosition(layout.playLeft + 112, layout.rockY - 40);
       this.treeButton.setButtonSize(84, 76).setPosition(layout.playLeft + 112, layout.rockY + 52);
@@ -924,7 +924,7 @@ export class UIScene extends Phaser.Scene {
       [quakeButton, overdriveButton, this.marketButton]
         .filter((button) => button.visible)
         .forEach((button, i) => button.setButtonSize(84, 76).setPosition(layout.playRight - 60, layout.rockY - 90 + i * 92));
-      this.forgeButton.setLabel(t('forge')).setButtonSize(130, 60, 25);
+      this.forgeButton.setLabel(t('forge')).setButtonSize(124, 56, 24);
     } else {
       // Portrait: 2 columns of big square buttons left of the rock (≥ 48 screen px on phones).
       // Menu, Sound, Help, Stats are behind the "more" button.
@@ -945,8 +945,8 @@ export class UIScene extends Phaser.Scene {
     corner(this.treeAlert, this.treeButton, 4);
     // Badges always at the top right corner of their button
     this.placeOfferCard();
-    corner(this.slotBadge, this.slotButton, 4);
-    corner(this.forgeAlert, this.forgeButton, 4);
-    corner(this.pickaxeAlert, this.pickaxeButton, 4);
+    corner(this.slotBadge, this.slotButton, 12);
+    corner(this.forgeAlert, this.forgeButton, 12);
+    corner(this.pickaxeAlert, this.pickaxeButton, 12);
   }
 }

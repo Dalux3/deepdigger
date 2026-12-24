@@ -236,6 +236,10 @@ export const PICKAXE_HEADS = [
   { id: 'mythril', price: 6e9, damage: 20, color: 0x8affc8, colorDark: 0x2a9a78 },
   { id: 'cosmic', price: 2e11, damage: 35, color: 0xff8af0, colorDark: 0x8a2ab0 },
   { id: 'void', price: 8e12, damage: 60, color: 0x5a6aff, colorDark: 0x14123a },
+  { id: 'solar', price: 3.2e14, damage: 100, color: 0xffa23a, colorDark: 0xb03a10 },
+  { id: 'crystal', price: 1.3e16, damage: 170, color: 0xd8b4ff, colorDark: 0x6a3ac0 },
+  { id: 'quantum', price: 5e17, damage: 290, color: 0x4affee, colorDark: 0x0a6a78 },
+  { id: 'infinity', price: 2e19, damage: 500, color: 0xffffff, colorDark: 0xc0487a },
 ];
 
 // Wooden handles: every wood type has exactly ONE ability. Only one is equipped at a time.
@@ -249,6 +253,10 @@ export const HANDLES = [
   { id: 'bamboo', price: 500000, ability: 'xp', perLevel: 0.1, color: 0x9ac85a, colorLight: 0xd0f08a },
   { id: 'ebony', price: 5e6, ability: 'shards', perLevel: 0.3, color: 0x3a2a24, colorLight: 0x6a5048 },
   { id: 'sunwood', price: 5e7, ability: 'golden', perLevel: 0.004, color: 0xffb02a, colorLight: 0xffe08a },
+  { id: 'maple', price: 5e8, ability: 'damage', perLevel: 0.14, color: 0xd8702a, colorLight: 0xffa860 },
+  { id: 'ironwood', price: 5e9, ability: 'crit', perLevel: 0.015, color: 0x5a6470, colorLight: 0xa8b8c8 },
+  { id: 'rosewood', price: 5e10, ability: 'luck', perLevel: 0.03, color: 0x8a2a50, colorLight: 0xe0709a },
+  { id: 'ghostwood', price: 5e11, ability: 'xp', perLevel: 0.18, color: 0x7ac8c0, colorLight: 0xd0fff8 },
 ];
 
 // Slot machine ("Lucky Slots"): spins are free and earned by playing

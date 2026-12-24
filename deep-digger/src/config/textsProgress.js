@@ -146,6 +146,8 @@ export const PROGRESS_TEXTS = {
   recordCoins: 'Coins earned',
   tierN: 'Tier {n}',
   claimedToast: 'Reward claimed!',
+  claimAll: 'CLAIM ALL ({n})',
+  claimedAll: '{n} rewards claimed!',
   unlocked: 'New: {name}!',
   unlock_pickaxe: 'Pickaxes',
   unlock_abilities: 'Abilities',
