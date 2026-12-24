@@ -14,6 +14,7 @@
 import { PALETTE } from '../art/palette.js';
 import { PICKAXE_HANDLE_END, PICKAXE_TIP } from '../art/textures.js';
 import { viewSize, VIEW, PERF } from './helpers.js';
+import { prefs } from '../systems/Prefs.js';
 import { flashSettings } from './ScreenFlash.js';
 
 // Size of the pickaxe that strikes on every tap
@@ -151,7 +152,7 @@ export class Effects {
   }
 
   shakeCamera(duration, strength) {
-    if (this.lavish && flashSettings.on) this.scene.cameras.main.shake(duration, strength);
+    if (this.lavish && flashSettings.on && prefs.shake) this.scene.cameras.main.shake(duration, strength);
   }
 
   // A whole layer bursts: pieces fly at the screen, rings spread, speed lines rush past

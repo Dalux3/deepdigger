@@ -20,6 +20,8 @@ class AudioManager {
     this.ctx = null; // created on the first click
     this.soundOn = true;
     this.musicOn = true;
+    this.soundVolume = 1; // 0..1, the player's choice in the settings
+    this.musicVolume = 1;
     this.lastPlayed = {}; // when each sound last played (against sound storms)
     this.externalMutes = new Set(); // Reasons for "everything muted" from outside (ads, CrazyGames)
   }
@@ -35,6 +37,10 @@ class AudioManager {
     window.addEventListener('keydown', unlock, true);
 
     // Tab hidden → pause audio, back → resume
+    // Window lost focus → quiet (idle digging goes on)
+    window.addEventListener('blur', () => this.setExternalMute('blur', true));
+    window.addEventListener('focus', () => this.setExternalMute('blur', false));
+
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend();
@@ -62,10 +68,10 @@ class AudioManager {
     this.master.gain.value = this.externalMutes.size > 0 ? 0 : 1;
     this.master.connect(this.compressor);
     this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = this.soundOn ? SFX_VOLUME : 0;
+    this.sfxGain.gain.value = this.soundOn ? SFX_VOLUME * this.soundVolume : 0;
     this.sfxGain.connect(this.master);
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = this.musicOn ? MUSIC_VOLUME : 0;
+    this.musicGain.gain.value = this.musicOn ? MUSIC_VOLUME * this.musicVolume : 0;
     this.musicGain.connect(this.master);
 
     // One second of white noise (for stone sounds)
@@ -81,15 +87,22 @@ class AudioManager {
 
   setSoundOn(on) {
     this.soundOn = on;
-    if (this.sfxGain) this.fadeTo(this.sfxGain, on ? SFX_VOLUME : 0);
+    if (this.sfxGain) this.fadeTo(this.sfxGain, on ? SFX_VOLUME * this.soundVolume : 0);
   }
 
   setMusicOn(on) {
     this.musicOn = on;
     if (!this.ctx) return;
-    this.fadeTo(this.musicGain, on ? MUSIC_VOLUME : 0);
+    this.fadeTo(this.musicGain, on ? MUSIC_VOLUME * this.musicVolume : 0);
     if (on) this.music.start();
     else setTimeout(() => !this.musicOn && this.music.stop(), 400);
+  }
+
+  // kind: 'sound' or 'music'; 0 switches it off
+  setVolume(kind, value) {
+    this[`${kind}Volume`] = value > 0 ? value : 1;
+    if (kind === 'sound') this.setSoundOn(value > 0);
+    else this.setMusicOn(value > 0);
   }
 
   // Muted from outside (e.g. during ads or when CrazyGames turns the sound off).
@@ -102,11 +115,12 @@ class AudioManager {
 
   // For the save
   getSettings() {
-    return { soundOn: this.soundOn, musicOn: this.musicOn };
+    return { soundOn: this.soundOn, musicOn: this.musicOn, soundVolume: this.soundVolume, musicVolume: this.musicVolume };
   }
 
   applySettings(settings) {
     if (!settings) return;
+    for (const key of ['soundVolume', 'musicVolume']) if (settings[key] > 0 && settings[key] <= 1) this[key] = settings[key];
     if (typeof settings.soundOn === 'boolean') this.setSoundOn(settings.soundOn);
     if (typeof settings.musicOn === 'boolean') this.setMusicOn(settings.musicOn);
   }

@@ -75,7 +75,7 @@ export class CaveEvents {
   field() {
     const view = viewSize(this.scene);
     const layout = getGameLayout(view.width, view.height);
-    return { left: 60, right: layout.playWidth - 60, top: layout.layerBarY + 90, bottom: layout.rockY + 150 * layout.rockScale };
+    return { left: layout.playLeft + 60, right: layout.playRight - 60, top: layout.layerBarY + 90, bottom: layout.rockY + 150 * layout.rockScale };
   }
 
   // A tappable picture; onTap(target) once

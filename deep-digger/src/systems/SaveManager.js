@@ -13,6 +13,8 @@ import { PlatformSDK } from './PlatformSDK.js';
 import { LEGACY_UNLOCKS } from '../config/progress.js';
 
 const STORAGE_KEY = 'deepDigger.save';
+const BACKUPS = 3; // the last three session starts
+const backupKey = (i) => `${STORAGE_KEY}.bak${i}`;
 const BROKEN_KEY = 'deepDigger.save.broken'; // unreadable saves are kept here instead of being lost
 export const WRITE_INTERVAL_MS = 30000;
 
@@ -31,11 +33,22 @@ export const SaveManager = {
     const raw = read(storage);
     if (!raw) return null;
     const data = parse(raw);
-    if (!data) {
-      console.warn('[DeepDigger] Save could not be read – kept a copy under', BROKEN_KEY);
-      write(storage, raw, BROKEN_KEY);
+    if (data) {
+      // Rotate the backups: a readable save of this start becomes backup 1
+      for (let i = BACKUPS; i > 1; i--) {
+        const older = read(storage, backupKey(i - 1));
+        if (older) write(storage, older, backupKey(i));
+      }
+      write(storage, raw, backupKey(1));
+      return data;
     }
-    return data;
+    console.warn('[DeepDigger] Save could not be read – kept a copy under', BROKEN_KEY);
+    write(storage, raw, BROKEN_KEY);
+    for (let i = 1; i <= BACKUPS; i++) {
+      const backup = parse(read(storage, backupKey(i)) ?? 'null');
+      if (backup) return backup;
+    }
+    return null;
   },
 
   // Save the game. Data-module writes are bundled (at most one every 30 s) unless "now" is set.
@@ -66,7 +79,7 @@ export const SaveManager = {
     pending = null;
     try {
       const storage = store();
-      if (storage) storage.removeItem(STORAGE_KEY);
+      if (storage) for (const key of [STORAGE_KEY, ...[1, 2, 3].map(backupKey)]) storage.removeItem(key);
     } catch (error) {
       // nothing to do
     }
@@ -87,9 +100,9 @@ function browserStorage() {
   }
 }
 
-function read(storage) {
+function read(storage, key = STORAGE_KEY) {
   try {
-    return storage ? storage.getItem(STORAGE_KEY) : null;
+    return storage ? storage.getItem(key) : null;
   } catch (error) {
     return null;
   }

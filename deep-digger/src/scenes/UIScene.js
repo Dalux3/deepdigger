@@ -362,6 +362,19 @@ export class UIScene extends Phaser.Scene {
     economy.on('upgradeBought', onBought);
     this.events.once('shutdown', () => economy.off('upgradeBought', onBought));
 
+    // "Saved ✓" every 30 s, quietly
+    const saved = this.add.text(0, 0, t('savedMark'), { fontFamily: FONT_FAMILY, fontSize: '15px', fontStyle: '700', color: css(PALETTE.textLight) }).setOrigin(1, 1).setAlpha(0).setDepth(920);
+    this.time.addEvent({
+      delay: 30000,
+      loop: true,
+      callback: () => {
+        if (!saveGame()) return;
+        const { playRight } = getGameLayout(viewSize(this).width, viewSize(this).height);
+        saved.setPosition(playRight - 10, viewSize(this).height - 2);
+        this.tweens.add({ targets: saved, alpha: { from: 0, to: 0.7 }, duration: 300, yoyo: true, hold: 1200 });
+      },
+    });
+
     this.updateUnlocks(); // which buttons exist yet? (before the first layout)
     // CrazyGames "Invite" button while playing
     PlatformSDK.showInviteButton(true);
@@ -739,7 +752,7 @@ export class UIScene extends Phaser.Scene {
     if (!this.offerCard) return;
     const { width, height } = viewSize(this);
     const layout = getGameLayout(width, height);
-    if (layout.landscape) this.offerCard.setPosition(layout.playWidth - 132, height - 118);
+    if (layout.landscape) this.offerCard.setPosition(layout.playRight - 132, height - 118);
     else this.offerCard.setPosition(width - 130, height - 64);
   }
 
@@ -862,7 +875,7 @@ export class UIScene extends Phaser.Scene {
     // Layer bar over the rock; the "New World" button next to it
     this.layerBar.setBarWidth(layout.landscape ? 300 : 260).setPosition(layout.rockX, layout.layerBarY - 6);
     this.xpRow.setPosition(layout.rockX, layout.layerBarY + 22);
-    if (layout.landscape) this.newWorldButton.setPosition(layout.playWidth - 16 - 85, layout.layerBarY);
+    if (layout.landscape) this.newWorldButton.setPosition(layout.playRight - 16 - 85, layout.layerBarY);
     else this.newWorldButton.setPosition(16 + 85, layout.layerBarY);
 
     const { x, y: shopY, width, height } = layout.shop;
@@ -904,13 +917,13 @@ export class UIScene extends Phaser.Scene {
         button.setButtonSize(width, 56).setPosition(cursor + width / 2, layout.menuButton.y - 10);
         cursor += width + 12;
       }
-      this.slotButton.setButtonSize(84, 76).setPosition(112, layout.rockY - 40);
-      this.treeButton.setButtonSize(84, 76).setPosition(112, layout.rockY + 52);
-      this.depthGauge.place('left', 22, layout.layerBarY + 120, layout.rockY + 150);
+      this.slotButton.setButtonSize(84, 76).setPosition(layout.playLeft + 112, layout.rockY - 40);
+      this.treeButton.setButtonSize(84, 76).setPosition(layout.playLeft + 112, layout.rockY + 52);
+      this.depthGauge.place('left', layout.playLeft + 22, layout.layerBarY + 120, layout.rockY + 150);
       // Right of the rock: abilities and market
       [quakeButton, overdriveButton, this.marketButton]
         .filter((button) => button.visible)
-        .forEach((button, i) => button.setButtonSize(84, 76).setPosition(layout.playWidth - 60, layout.rockY - 90 + i * 92));
+        .forEach((button, i) => button.setButtonSize(84, 76).setPosition(layout.playRight - 60, layout.rockY - 90 + i * 92));
       this.forgeButton.setLabel(t('forge')).setButtonSize(130, 60, 25);
     } else {
       // Portrait: 2 columns of big square buttons left of the rock (≥ 48 screen px on phones).

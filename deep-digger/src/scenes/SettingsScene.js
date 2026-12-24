@@ -10,9 +10,12 @@ import { Toggle } from '../ui/Toggle.js';
 import { openModal } from '../ui/Modal.js';
 import { onResize, goToScene, addBackground, showToast, viewSize } from '../ui/helpers.js';
 import { flashSettings } from '../ui/ScreenFlash.js';
+import { prefs } from '../systems/Prefs.js';
+import { setLanguage } from '../config/texts.js';
 
 const PANEL_WIDTH = 620;
-const PANEL_HEIGHT = 520;
+const PANEL_HEIGHT = 750;
+const VOLUMES = [1, 0.66, 0.33, 0];
 
 export class SettingsScene extends Phaser.Scene {
   constructor() {
@@ -40,33 +43,63 @@ export class SettingsScene extends Phaser.Scene {
     this.gearIcon = this.add.image(-title.width / 2 - 20, -h / 2 + 58, 'gear').setScale(1.05);
     this.tweens.add({ targets: this.gearIcon, angle: 360, duration: 6000, repeat: -1 });
 
-    // Rows: name on the left, switch on the right
+    // Rows: name on the left; a switch, or a button that steps through the choices
+    const volume = (kind) => {
+      const value = () => (audio[`${kind}On`] ? audio[`${kind}Volume`] : 0);
+      return {
+        label: t(kind === 'sound' ? 'sound' : 'music'),
+        value: () => (value() > 0 ? `${Math.round(value() * 100)}%` : t('off')),
+        next: () => audio.setVolume(kind, VOLUMES[(VOLUMES.indexOf(value()) + 1) % VOLUMES.length]),
+      };
+    };
+    const pref = (key, label) => ({ label: t(label), on: prefs[key], change: (on) => (prefs[key] = on) });
     const rows = [
-      { y: -95, label: t('sound'), on: audio.soundOn, change: (on) => audio.setSoundOn(on) },
-      { y: -5, label: t('music'), on: audio.musicOn, change: (on) => audio.setMusicOn(on) },
-      { y: 85, label: t('flashes'), on: flashSettings.on, change: (on) => (flashSettings.on = on) },
+      volume('sound'),
+      volume('music'),
+      { label: t('flashes'), on: flashSettings.on, change: (on) => (flashSettings.on = on) },
+      pref('shake', 'screenShake'),
+      pref('autoClaim', 'autoClaim'),
+      pref('leftHanded', 'leftHanded'),
+      { label: t('numberFormat'), value: () => (prefs.numbers === 'full' ? '1,500' : '1.5K'), next: () => (prefs.numbers = prefs.numbers === 'full' ? 'short' : 'full') },
+      {
+        label: t('language'),
+        value: () => (prefs.lang === 'de' ? 'Deutsch' : 'English'),
+        next: () => {
+          prefs.lang = prefs.lang === 'de' ? 'en' : 'de';
+          setLanguage(prefs.lang);
+          saveGame(true);
+          this.scene.restart();
+        },
+      },
     ];
     const rowObjects = [];
+    rows.forEach((row, i) => (row.y = -PANEL_HEIGHT / 2 + 150 + i * 64));
     for (const row of rows) {
       const rowBg = this.add.graphics();
       rowBg.fillStyle(PALETTE.creamDark, 1);
-      rowBg.fillRoundedRect(-PANEL_WIDTH / 2 + 30, row.y - 38, PANEL_WIDTH - 60, 76, 20);
+      rowBg.fillRoundedRect(-PANEL_WIDTH / 2 + 30, row.y - 29, PANEL_WIDTH - 60, 58, 16);
       const label = this.add
         .text(-PANEL_WIDTH / 2 + 60, row.y, row.label, {
           fontFamily: TITLE_FONT,
-          fontSize: '38px',
+          fontSize: '30px',
           color: css(PALETTE.textDark),
         })
         .setOrigin(0, 0.5);
-      const toggle = new Toggle(this, PANEL_WIDTH / 2 - 110, row.y, row.on, (on) => {
-        row.change(on);
-        saveGame(); // Save the setting right away
-      });
+      const toggle = row.value
+        ? new Button(this, PANEL_WIDTH / 2 - 130, row.y, row.value(), () => {
+            row.next();
+            if (toggle.active) toggle.setLabel(row.value());
+            saveGame(); // Save the setting right away
+          }, { width: 170, height: 52, fontSize: 24, color: PALETTE.settings, colorDark: PALETTE.settingsDark })
+        : new Toggle(this, PANEL_WIDTH / 2 - 110, row.y, row.on, (on) => {
+            row.change(on);
+            saveGame();
+          });
       rowObjects.push(rowBg, label, toggle);
     }
 
     // Reset progress (red, with a safety question)
-    const resetButton = new Button(this, 0, 180, t('resetProgress'), () => this.confirmReset(), {
+    const resetButton = new Button(this, 0, PANEL_HEIGHT / 2 - 62, t('resetProgress'), () => this.confirmReset(), {
       width: 340,
       height: 72,
       fontSize: 32,
@@ -130,9 +163,9 @@ export class SettingsScene extends Phaser.Scene {
     this.bg.setDisplaySize(w, h);
 
     // Panel in the center, scaled down on narrow screens
-    const scale = Math.min(1, (w - 40) / (PANEL_WIDTH + 12));
+    const scale = Math.min(1, (w - 40) / (PANEL_WIDTH + 12), (h - 160) / PANEL_HEIGHT);
     const cx = w / 2;
-    const cy = h * 0.44;
+    const cy = 20 + (PANEL_HEIGHT * scale) / 2;
     this.panel.setPosition(cx, cy).setScale(scale);
 
     const pw = PANEL_WIDTH * scale;

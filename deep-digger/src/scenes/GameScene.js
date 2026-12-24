@@ -79,6 +79,9 @@ export class GameScene extends Phaser.Scene {
     // Slow light rays turn behind the rock
     this.bgRays = this.add.image(0, 0, 'rays').setBlendMode('ADD').setAlpha(0.22).setDepth(-0.7).setVisible(!PERF.low);
     this.tweens.add({ targets: this.bgRays, angle: 360, duration: 60000, repeat: -1 });
+    // Light: a warm veil lifts the dark brown, a soft cone falls on the rock
+    this.add.rectangle(0, 0, 10000, 10000, 0x1e150c).setBlendMode('ADD').setDepth(-0.65);
+    this.rockLight = this.add.image(0, 0, 'fxSoftDot').setBlendMode('ADD').setTint(0xffc878).setAlpha(0.3).setDepth(-0.55);
     this.effects = new Effects(this);
     this.applyLayerColors(layerDef(economy.world, economy.layer));
     this.lastAutoChips = 0; // when the helpers last visibly knocked off chips
@@ -1062,8 +1065,8 @@ export class GameScene extends Phaser.Scene {
   // Landscape: left of the rock. Portrait: top right (the button grid is on the left).
   crystalSpot() {
     const layout = getGameLayout(viewSize(this).width, viewSize(this).height);
-    if (!layout.landscape) return { x: Math.min(this.rock.x + 150, layout.playWidth - 55), y: this.rock.y }; // below the tree button
-    return { x: Phaser.Math.Clamp(this.rock.x - 235, 180, layout.playWidth - 80), y: this.rock.y + 30 };
+    if (!layout.landscape) return { x: Math.min(this.rock.x + 150, layout.playRight - 55), y: this.rock.y }; // below the tree button
+    return { x: Phaser.Math.Clamp(this.rock.x - 235, layout.playLeft + 180, layout.playRight - 80), y: this.rock.y + 30 };
   }
 
   removeCrystal() {
@@ -1101,8 +1104,8 @@ export class GameScene extends Phaser.Scene {
     // Portrait: always bottom right – the button grid is on the left.
     const side = this.crystal || Math.random() >= 0.5 ? 1 : -1;
     const x = layout.landscape
-      ? Phaser.Math.Clamp(this.rock.x + side * 230, 80, layout.playWidth - 80)
-      : Math.min(this.rock.x + 150, layout.playWidth - 70);
+      ? Phaser.Math.Clamp(this.rock.x + side * 230, layout.playLeft + 80, layout.playRight - 80)
+      : Math.min(this.rock.x + 150, layout.playRight - 70);
     const y = this.rock.y + (layout.landscape ? 100 : 75);
 
     audio.chestAppear();
@@ -1197,6 +1200,7 @@ export class GameScene extends Phaser.Scene {
     const layout = getGameLayout(w, h);
     this.textCeiling = layout.layerBarY + 88; // rising texts end below the layer and XP bars
     this.rock.setPosition(layout.rockX, layout.rockY).setScale(layout.rockScale);
+    this.rockLight.setPosition(layout.rockX, layout.rockY - 30).setDisplaySize(560 * layout.rockScale, 520 * layout.rockScale);
     this.comboCeiling = layout.rockY - 150 * layout.rockScale - 20; // tap texts never climb higher
     this.shaft.resize(layout.rockX, layout.rockY, w, h);
     this.backdrop.resize(layout.rockX, layout.rockY, w, h, layout.rockScale);
@@ -1206,7 +1210,7 @@ export class GameScene extends Phaser.Scene {
     this.comboMeter.place(layout.rockX, layout.rockY, layout.rockScale, layout.landscape);
     this.modLabel.setPosition(layout.rockX, layout.rockY + 180 * layout.rockScale - 36);
     this.comboDisplay.setPosition(
-      Math.min(layout.rockX + 170, layout.playWidth - 80),
+      Math.min(layout.rockX + 170, layout.playRight - 80),
       layout.rockY - 100 * layout.rockScale
     );
     if (this.crystal) {

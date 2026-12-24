@@ -104,8 +104,8 @@ export class Tutorial {
     const bh = this.bubbleHeight;
     const len = ARROW_LENGTH + 6;
     const area = {
-      left: layout.landscape ? 8 : layout.gridCell(1, 0).x + 44,
-      right: layout.playWidth - 8,
+      left: layout.landscape ? layout.playLeft + 8 : layout.gridCell(1, 0).x + 44,
+      right: layout.playRight - 8,
       top: layout.layerBarY + 100, // below the layer bar, XP row and goal chip
       bottom: layout.landscape ? view.height - 90 : layout.shop.y - 48, // above the button row / the shop (and the rock's HP bar)
     };

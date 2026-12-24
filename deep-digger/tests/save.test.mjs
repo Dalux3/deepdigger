@@ -47,9 +47,19 @@ assert.equal(SaveManager.save({ economy: { coins: 1 } }), false);
 
 // Broken save → no save, but the broken data is kept instead of being overwritten later
 PlatformSDK.storage = () => cloud;
+// with no backup there is nothing to fall back to
+for (let i = 1; i <= 3; i++) cloud.removeItem(`deepDigger.save.bak${i}`);
 cloud.setItem('deepDigger.save', '{broken');
 assert.equal(SaveManager.load(), null);
 assert.equal(cloud.getItem('deepDigger.save.broken'), '{broken');
+// Backups: the last three readable session starts are kept, newest first, and rescue a broken save
+for (const coins of [1, 2, 3, 4]) {
+  cloud.setItem('deepDigger.save', JSON.stringify({ version: 2, economy: { coins } }));
+  SaveManager.load();
+}
+assert.deepEqual([1, 2, 3].map((i) => JSON.parse(cloud.getItem(`deepDigger.save.bak${i}`)).economy.coins), [4, 3, 2]);
+cloud.setItem('deepDigger.save', '{broken');
+assert.equal(SaveManager.load().economy.coins, 4);
 
 // Daily reward days: same local day → same number, next day → +1
 assert.equal(localDay(new Date(2026, 10, 3, 0, 5)), localDay(new Date(2026, 10, 3, 23, 55)));

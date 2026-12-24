@@ -3,6 +3,7 @@
 
 import { WORLDS, worldDef } from './worlds.js';
 import { PROGRESS_TEXTS } from './textsProgress.js';
+import { TEXTS_DE } from './textsDe.js';
 
 // Fonts with fallbacks in case they can't be loaded.
 // TITLE_FONT: bold and playful – for titles, buttons and big numbers.
@@ -657,6 +658,7 @@ const TEXTS = {
 };
 
 Object.assign(TEXTS.en, PROGRESS_TEXTS);
+TEXTS.de = TEXTS_DE; // missing keys fall back to English
 
 // Current language
 let language = 'en';

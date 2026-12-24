@@ -22,20 +22,27 @@ const GRID_STEP = 80; // 72 + room for the 4 px outlines
 const GRID_TOP = 262; // center of the first grid row
 const PORTRAIT_SHOP_Y = 556;
 
+import { prefs } from '../systems/Prefs.js';
+
 export function getGameLayout(w, h) {
   if (w > h) {
-    const shop = { x: w - SHOP_WIDTH - MARGIN, y: MARGIN, width: SHOP_WIDTH, height: h - MARGIN * 2 };
-    const playWidth = shop.x; // play area = everything left of the shop
+    // Left-handed: shop on the left, the digging area on the right
+    const left = prefs.leftHanded;
+    const shop = { x: left ? MARGIN : w - SHOP_WIDTH - MARGIN, y: MARGIN, width: SHOP_WIDTH, height: h - MARGIN * 2 };
+    const playWidth = w - SHOP_WIDTH - MARGIN;
+    const playLeft = left ? w - playWidth : 0;
     return {
       landscape: true,
-      playCenterX: playWidth / 2,
+      playCenterX: playLeft + playWidth / 2,
       playWidth,
-      rockX: playWidth / 2,
+      playLeft,
+      playRight: playLeft + playWidth,
+      rockX: playLeft + playWidth / 2,
       rockY: h * 0.56,
       rockScale: 1,
       layerBarY: HUD_BOTTOM + 32,
       shop,
-      menuButton: { x: MARGIN + 75, y: h - 50 },
+      menuButton: { x: playLeft + MARGIN + 75, y: h - 50 },
     };
   }
 
@@ -48,6 +55,8 @@ export function getGameLayout(w, h) {
     landscape: false,
     playCenterX: w / 2,
     playWidth: w,
+    playLeft: 0,
+    playRight: w,
     rockX: (gridRight + w) / 2,
     rockY: 378,
     rockScale: 0.9,

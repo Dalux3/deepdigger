@@ -1,5 +1,7 @@
 // format.js – Show numbers nicely: 999 → 1.2K → 3.4M → 5.6B → 7.8T …
 
+import { prefs } from '../systems/Prefs.js';
+
 const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
 
 // Balances are rounded DOWN, prices UP (formatPrice) – so "you have 1.7B" next to
@@ -15,6 +17,9 @@ export function formatPrice(value) {
 function format(value, round, eps) {
   if (!Number.isFinite(value)) return '∞';
   if (value < 0) return '-' + format(-value, round, eps);
+
+  // "1,500" instead of "1.5K" (settings), up to a billion – longer ones don't fit the displays
+  if (prefs.numbers === 'full' && value >= 1000 && value < 1e9) return round(value + eps).toLocaleString('en-US');
 
   // Below 1000: whole number (one decimal for small fractions like 0.5)
   if (value < 10 && !Number.isInteger(value)) return trimZero((round(value * 10 + eps) / 10).toFixed(1));

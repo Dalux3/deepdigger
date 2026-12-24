@@ -226,4 +226,21 @@ const { migrate, SAVE_VERSION } = await import('../src/systems/SaveManager.js');
   assert.equal(economy.startExpedition(), false); // done today
 }
 
+// --- Settings added later fall back to defaults for old saves ---
+{
+  const { prefs, loadPrefs } = await import('../src/systems/Prefs.js');
+  loadPrefs(undefined);
+  assert.deepEqual(prefs, { autoClaim: true, shake: true, numbers: 'short', lang: 'en', leftHanded: false });
+  loadPrefs({ autoClaim: false, lang: 'xx', numbers: 'full', leftHanded: 1 });
+  assert.deepEqual(prefs, { autoClaim: false, shake: true, numbers: 'full', lang: 'en', leftHanded: false });
+  const { formatNumber } = await import('../src/ui/format.js');
+  assert.equal(formatNumber(1500), '1,500');
+  loadPrefs({});
+  assert.equal(formatNumber(1500), '1.5K');
+  const { getGameLayout } = await import('../src/ui/layout.js');
+  prefs.leftHanded = true;
+  const l = getGameLayout(1280, 720);
+  assert.ok(l.shop.x + l.shop.width <= l.playLeft && l.playRight === 1280 && l.rockX > l.shop.width);
+  loadPrefs({});
+}
 console.log('polish tests passed');
