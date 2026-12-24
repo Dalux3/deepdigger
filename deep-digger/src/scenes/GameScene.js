@@ -1019,7 +1019,7 @@ export class GameScene extends Phaser.Scene {
           .setOrigin(0.5)
       );
     }
-    const banner = host.add.container(getGameLayout(viewSize(this).width, viewSize(this).height).playCenterX, this.rock.y - lift, parts).setDepth(600);
+    const banner = host.add.container(getGameLayout(viewSize(this).width, viewSize(this).height).playCenterX, Math.max(this.rock.y - lift, this.textCeiling + 130), parts).setDepth(600); // below the goal chip, also while it rises
     banner.once('destroy', () => host.tweens.killTweensOf(rays));
     this.banner = banner;
     // Shrink long names so they fit the screen width

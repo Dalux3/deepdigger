@@ -53,15 +53,21 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.chipWidth = width;
     this.setSize(width, HEIGHT);
     if (this.input) this.input.hitArea.setTo(0, 0, width, HEIGHT);
-    bake(this.bg, `goalChip${width}`, { x: -width / 2 - 4, y: -HEIGHT / 2 - 4, w: width + 8, h: HEIGHT + 10 }, (g) => {
-      g.fillStyle(PALETTE.outline, 1).fillRoundedRect(-width / 2 - 4, -HEIGHT / 2 - 4, width + 8, HEIGHT + 8, 20);
-      g.fillStyle(PALETTE.panel, 1).fillRoundedRect(-width / 2, -HEIGHT / 2, width, HEIGHT, 16);
-    });
+    this.drawBack(false);
     this.icon.setPosition(-width / 2 + 20, -8);
     this.barBack.setPosition(0, BAR_Y).setSize(width - 28, 16);
     this.badge.setPosition(width / 2 - 4, -HEIGHT / 2 + 4);
     this.shown = '';
     this.refresh();
+  }
+
+  // Dark while you work on the goal, gold when it can be claimed
+  drawBack(done) {
+    const width = this.chipWidth;
+    bake(this.bg, `goalChip${width}${done ? '_done' : ''}`, { x: -width / 2 - 4, y: -HEIGHT / 2 - 4, w: width + 8, h: HEIGHT + 10 }, (g) => {
+      g.fillStyle(PALETTE.outline, 1).fillRoundedRect(-width / 2 - 4, -HEIGHT / 2 - 4, width + 8, HEIGHT + 8, 20);
+      g.fillStyle(done ? PALETTE.goldDark : PALETTE.panel, 1).fillRoundedRect(-width / 2, -HEIGHT / 2, width, HEIGHT, 16);
+    });
   }
 
   // Called a few times per second
@@ -81,11 +87,11 @@ export class GoalChip extends Phaser.GameObjects.Container {
     this.count.setText(counter).setVisible(counter !== '');
     const ratio = goal ? Math.min(1, goal.value / goal.target) : 1;
     this.fill.setPosition(-this.chipWidth / 2 + 14 + 2, BAR_Y).setSize(Math.max(0, (this.chipWidth - 32) * ratio), 12);
-    this.fill.setFillStyle(goal?.done ? PALETTE.gold : PALETTE.clover);
+    this.fill.setFillStyle(goal?.done ? PALETTE.goldLight : PALETTE.clover);
     this.badge.setVisible(count > 0);
     this.badgeText.setText(String(count));
     // Done goal: the chip turns gold and hops every 3 s
-    this.bg.setTint(goal?.done ? 0xffd860 : 0xffffff);
+    this.drawBack(goal?.done === true);
     if (this.hop) {
       this.hop.stop();
       this.hop = null;
