@@ -69,6 +69,23 @@ export class UIScene extends Phaser.Scene {
     this.coinsPanel = new HudPanel(this, t('hudCoins'), 'coin', PALETTE.hudGold, PALETTE.hudGoldDark);
     this.perSecPanel = new HudPanel(this, t('hudPerSec'), 'gear', PALETTE.hudTeal, PALETTE.hudTealDark);
     this.depthPanel = new HudPanel(this, t('hudDepth'), 'depthIcon', PALETTE.hudPurple, PALETTE.hudPurpleDark);
+    // Where do the coins per second come from? Hover or tap the panel
+    this.perSecInfo = this.add
+      .text(0, 0, '', { fontFamily: FONT_FAMILY, fontSize: '18px', fontStyle: '700', color: css(PALETTE.textLight), backgroundColor: css(PALETTE.outline), padding: { x: 10, y: 6 }, align: 'center' })
+      .setOrigin(0.5, 0)
+      .setDepth(920)
+      .setVisible(false);
+    this.perSecPanel.setSize(220, HudPanel.HEIGHT).setInteractive({ useHandCursor: true });
+    const perSecTip = (show) => {
+      if (show) this.perSecInfo.setText(t('perSecInfo', { h: formatNumber(economy.coinsPerSecond), t: formatNumber(economy.clickCoinsPerSecond) })).setPosition(this.perSecPanel.x, this.perSecPanel.y + HudPanel.HEIGHT / 2 + 8);
+      this.perSecInfo.setVisible(show);
+    };
+    this.perSecPanel.on('pointerover', () => perSecTip(true));
+    this.perSecPanel.on('pointerout', () => perSecTip(false));
+    this.perSecPanel.on('pointerup', () => {
+      perSecTip(true);
+      this.time.delayedCall(2500, () => perSecTip(false));
+    });
     // Tap on the world display → world overview
     this.depthPanel.setSize(220, HudPanel.HEIGHT).setInteractive({ useHandCursor: true });
     this.depthPanel.on('pointerup', () => {

@@ -167,16 +167,22 @@ const { migrate, SAVE_VERSION } = await import('../src/systems/SaveManager.js');
 
 // --- Depth gauge ---
 {
-  const { depthInfo, METERS_PER_LAYER } = await import('../src/ui/DepthGauge.js');
+  const { depthInfo, layerStartDepth, METERS_PER_LAYER } = await import('../src/ui/DepthGauge.js');
   const a = depthInfo(0, 0);
   assert.equal(a.meters, 0);
-  assert.equal(a.next, 'stone');
-  assert.equal(a.nextMeters, 4 * METERS_PER_LAYER);
+  assert.equal(a.nextLayer, 1);
+  assert.equal(a.nextMeters, METERS_PER_LAYER);
   const b = depthInfo(5, 0.68); // 5.68 layers
   assert.equal(b.meters, Math.floor(5.68 * METERS_PER_LAYER));
-  assert.equal(b.next, 'ore');
-  assert.equal(b.nextMeters, Math.ceil((8 - 5.68) * METERS_PER_LAYER));
-  assert.equal(depthInfo(23, 0.5).next, null);
+  assert.equal(b.nextLayer, 6);
+  // every depth 0..2000 m: the gauge names the layer after the one you are in, at its true distance
+  for (let m = 0; m <= 2000; m++) {
+    const layer = Math.floor(m / METERS_PER_LAYER);
+    const info = depthInfo(layer, (m % METERS_PER_LAYER) / METERS_PER_LAYER);
+    assert.ok(Math.abs(info.meters - m) <= 1, `meters at ${m}`);
+    assert.equal(info.nextLayer, layer + 1);
+    assert.ok(Math.abs(info.meters + info.nextMeters - layerStartDepth(layer + 1)) === 0, `next at ${m}`);
+  }
 }
 // --- Daily Deep Expedition ---
 {
